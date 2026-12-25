@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b1028">
+  <meta name="description" content="Kitab turns a page of a physical book into a multilingual reading companion. Built for the Sarvam Year-End Hackathon 2026.">
+  <title>Kitab — Read beyond the page</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0b1028;
+      --bg-soft: #101735;
+      --panel: rgba(20, 29, 62, .72);
+      --panel-solid: #131d3d;
+      --text: #f4f2ed;
+      --muted: #a8afc5;
+      --faint: #747f9f;
+      --line: rgba(190, 201, 237, .15);
+      --orange: #ff9b57;
+      --orange-bright: #ffad70;
+      --max: 1120px;
+      --radius: 22px;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      min-width: 320px;
+      background:
+        radial-gradient(ellipse at 50% -20%, rgba(62, 79, 151, .22), transparent 48%),
+        var(--bg);
+      color: var(--text);
+      font-family: "DM Sans", sans-serif;
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+    a { color: inherit; }
+    button, a { -webkit-tap-highlight-color: transparent; }
+    a:focus-visible, button:focus-visible {
+      outline: 3px solid var(--orange);
+      outline-offset: 4px;
+      border-radius: 8px;
+    }
+    .shell { width: min(var(--max), calc(100% - 48px)); margin-inline: auto; }
+    .hero {
+      min-height: 690px;
+      min-height: min(820px, 100svh);
+      display: grid;
+      align-items: center;
+      position: relative;
+      isolation: isolate;
+      overflow: hidden;
+      padding: 90px 0 100px;
+    }
+    .hero::before {
+      content: "";
+      position: absolute;
+      z-index: -1;
+      width: min(780px, 120vw);
+      aspect-ratio: 1;
+      left: 50%; top: 45%;
+      transform: translate(-50%, -50%);
+      background: radial-gradient(circle, rgba(65, 82, 161, .25) 0%, rgba(40, 54, 116, .13) 35%, transparent 69%);
+      filter: blur(12px);
+      animation: hero-glow 12s ease-in-out infinite alternate;
+    }
+    .hero-content { max-width: 820px; text-align: center; margin: 0 auto; }
+    .status {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      padding: 7px 13px;
+      border: 1px solid rgba(255, 155, 87, .28);
+      border-radius: 999px;
+      background: rgba(255, 155, 87, .07);
+      color: #ffc093;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: .055em;
+      text-transform: uppercase;
+    }
+    .status-dot {
+      width: 7px; height: 7px; border-radius: 50%;
+      background: var(--orange);
+      box-shadow: 0 0 0 0 rgba(255, 155, 87, .45);
+      animation: status-pulse 2.8s ease-out infinite;
+    }
+    h1, h2, h3, p { margin-top: 0; }
+    h1, h2, h3 { font-family: "Manrope", sans-serif; letter-spacing: -.045em; }
+    h1 {
+      margin: 29px 0 20px;
+      font-size: clamp(4.4rem, 12vw, 8.5rem);
+      line-height: .94;
+      font-weight: 800;
+      letter-spacing: -.085em;
+    }
+    .hero-copy {
+      max-width: 670px;
+      margin: 0 auto;
+      color: #c2c8d9;
+      font-size: clamp(1rem, 2.3vw, 1.23rem);
+      line-height: 1.75;
+    }
+    .hero-copy strong { color: var(--text); font-weight: 600; }
+    .actions { display: flex; justify-content: center; flex-wrap: wrap; gap: 12px; margin-top: 34px; }
+    .button {
+      display: inline-flex;
+      min-height: 48px;
+      align-items: center;
+      justify-content: center;
+      gap: 9px;
+      padding: 0 20px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      text-decoration: none;
+      font-size: 14px;
+      font-weight: 700;
+      transition: transform .22s ease, background .22s ease, border-color .22s ease;
+    }
+    .button:hover { transform: translateY(-3px); }
+    .button-primary {
+      color: #21160f;
+      background: var(--orange);
+      border-color: var(--orange);
+    }
+    .button-primary:hover { background: var(--orange-bright); border-color: var(--orange-bright); }
+    .button-secondary { background: rgba(255,255,255,.035); color: var(--text); }
+    .button-secondary:hover { background: rgba(255,255,255,.08); border-color: rgba(255,255,255,.28); }
+    .button[aria-disabled="true"] { opacity: .48; cursor: not-allowed; }
+    .button[aria-disabled="true"]:hover { transform: none; }
+    .hero-note { margin-top: 22px; color: var(--faint); font-size: 12px; }
+
+    section { padding: 82px 0; }
+    .section-head { max-width: 620px; margin-bottom: 34px; }
+    .eyebrow {
+      display: block; margin-bottom: 12px;
+      color: var(--orange); font-size: 11px; font-weight: 700;
+      letter-spacing: .15em; text-transform: uppercase;
+    }
+    h2 { margin-bottom: 12px; font-size: clamp(2rem, 5vw, 3rem); line-height: 1.1; font-weight: 700; }
+    .section-intro { color: var(--muted); margin-bottom: 0; font-size: 15px; }
+    .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+    .step-card, .next-card, .sarvam-item {
+      border: 1px solid var(--line);
+      background: linear-gradient(145deg, rgba(23, 34, 72, .84), rgba(15, 23, 51, .76));
+      border-radius: var(--radius);
+      transition: transform .24s ease, border-color .24s ease, background .24s ease;
+    }
+    .step-card { min-height: 220px; padding: 25px; }
+    .step-card:hover, .next-card:hover, .sarvam-item:hover {
+      transform: translateY(-4px);
+      border-color: rgba(255, 155, 87, .34);
+    }
+    .step-number {
+      display: grid; place-items: center; width: 34px; height: 34px;
+      border: 1px solid rgba(255, 155, 87, .35); border-radius: 10px;
+      color: var(--orange); font-size: 13px; font-weight: 700;
+      margin-bottom: 31px;
+    }
+    .step-card h3 { margin-bottom: 8px; font-size: 19px; letter-spacing: -.035em; }
+    .step-card p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.65; }
+    .language-row { display: flex; flex-wrap: wrap; gap: 10px; }
+    .language-chip {
+      padding: 10px 16px; border: 1px solid var(--line);
+      border-radius: 999px; background: rgba(255,255,255,.025);
+      color: #dce0eb; font-size: 14px;
+    }
+    .language-chip.more { color: var(--orange); border-color: rgba(255,155,87,.28); background: rgba(255,155,87,.055); }
+    .sarvam-section { background: linear-gradient(180deg, transparent, rgba(18, 27, 59, .5), transparent); }
+    .sarvam-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; }
+    .sarvam-item { padding: 19px 17px; min-height: 150px; border-radius: 17px; }
+    .sarvam-item h3 { font-size: 16px; margin-bottom: 8px; letter-spacing: -.025em; }
+    .sarvam-item p { color: var(--muted); font-size: 12px; line-height: 1.6; margin: 0; }
+    .next-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 13px; }
+    .next-card { display: flex; align-items: flex-start; gap: 14px; padding: 20px; border-radius: 17px; }
+    .next-icon {
+      flex: 0 0 28px; width: 28px; height: 28px; display: grid; place-items: center;
+      border-radius: 9px; color: var(--orange); background: rgba(255,155,87,.1);
+      font-size: 13px; font-weight: 700;
+    }
+    .next-card p { margin: 2px 0 0; color: #dce0eb; font-size: 14px; line-height: 1.55; }
+    .build-log {
+      display: flex; align-items: center; gap: 12px; margin-top: 25px;
+      color: var(--muted); font-size: 12px;
+    }
+    .build-log::before { content: ""; width: 25px; height: 1px; background: var(--orange); }
+    .build-log strong { color: var(--orange); font-weight: 700; }
+    footer { border-top: 1px solid var(--line); padding: 28px 0 34px; }
+    .footer-inner { display: flex; justify-content: space-between; align-items: center; gap: 20px; }
+    .footer-brand { font-family: "Manrope", sans-serif; font-size: 17px; font-weight: 800; letter-spacing: -.05em; }
+    .footer-meta { color: var(--faint); font-size: 12px; }
+    .footer-link { color: #d9deeb; text-decoration: none; font-size: 12px; border-bottom: 1px solid rgba(217,222,235,.35); padding-bottom: 3px; }
+    .footer-link:hover { color: var(--orange); border-color: var(--orange); }
+
+    .reveal { opacity: 0; transform: translateY(22px); transition: opacity .7s ease, transform .7s cubic-bezier(.2,.7,.2,1); }
+    .reveal.is-visible { opacity: 1; transform: translateY(0); }
+    @keyframes status-pulse {
+      0% { box-shadow: 0 0 0 0 rgba(255,155,87,.4); }
+      70% { box-shadow: 0 0 0 7px rgba(255,155,87,0); }
+      100% { box-shadow: 0 0 0 0 rgba(255,155,87,0); }
+    }
+    @keyframes hero-glow {
+      from { opacity: .72; transform: translate(-50%, -50%) scale(.94); }
+      to { opacity: 1; transform: translate(-50%, -50%) scale(1.06); }
+    }
+
+    @media (max-width: 760px) {
+      .hero { min-height: 690px; padding: 80px 0; }
+      section { padding: 65px 0; }
+      .steps, .next-grid { grid-template-columns: 1fr; }
+      .step-card { min-height: auto; }
+      .step-number { margin-bottom: 22px; }
+      .sarvam-grid { grid-template-columns: repeat(2, 1fr); }
+      .sarvam-item:last-child { grid-column: 1 / -1; min-height: auto; }
+    }
+    @media (max-width: 420px) {
+      .shell { width: min(var(--max), calc(100% - 36px)); }
+      .hero { min-height: 650px; }
+      h1 { font-size: clamp(4rem, 22vw, 5.4rem); }
+      .actions { flex-direction: column; align-items: stretch; }
+      .button { width: 100%; }
+      .sarvam-grid { gap: 9px; }
+      .sarvam-item { padding: 16px 14px; min-height: 145px; }
+      .footer-inner { align-items: flex-start; flex-direction: column; gap: 12px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        scroll-behavior: auto !important;
+        animation-duration: .01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: .01ms !important;
+      }
+      .reveal { opacity: 1; transform: none; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header class="hero">
+      <div class="shell hero-content">
+        <div class="status"><span class="status-dot" aria-hidden="true"></span> Work in progress</div>
+        <h1>Kitab<span style="color:var(--orange)">.</span></h1>
+        <p class="hero-copy">
+          A page from your physical book, brought to life.
+          <strong>Kitab reads it aloud in the language you choose,</strong>
+          shows the translation on screen, and answers your questions about that page.
+        </p>
+        <div class="actions" aria-label="Project links">
+          <a class="button button-primary" href="https://github.com/kckckc23/kitab" target="_blank" rel="noopener noreferrer" aria-label="View Kitab source code on GitHub">
+            View code <span aria-hidden="true">↗</span>
+          </a>
+          <a class="button button-secondary" href="TODO_DEMO_URL" aria-disabled="true" tabindex="-1" aria-label="Watch demo, coming soon">
+            Watch demo <span aria-hidden="true">↗</span>
+          </a>
+        </div>
+        <p class="hero-note">A work in progress for the Sarvam Year-End Hackathon 2026.</p>
+      </div>
+    </header>
+
+    <section class="shell reveal" aria-labelledby="how-title">
+      <div class="section-head">
+        <span class="eyebrow">Simple by design</span>
+        <h2 id="how-title">From page to possibility.</h2>
+        <p class="section-intro">No need to leave the book behind. Just bring a page to Kitab.</p>
+      </div>
+      <div class="steps">
+        <article class="step-card">
+          <div class="step-number" aria-hidden="true">01</div>
+          <h3>Snap a page</h3>
+          <p>Take a picture of a page from the physical book you're reading.</p>
+        </article>
+        <article class="step-card">
+          <div class="step-number" aria-hidden="true">02</div>
+          <h3>Pick your language</h3>
+          <p>Choose the language you feel most comfortable reading or listening in.</p>
+        </article>
+        <article class="step-card">
+          <div class="step-number" aria-hidden="true">03</div>
+          <h3>Listen or ask</h3>
+          <p>Hear the page, follow its translation, or ask questions to understand it better.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="shell reveal" aria-labelledby="languages-title">
+      <div class="section-head">
+        <span class="eyebrow">Language without limits</span>
+        <h2 id="languages-title">Read in your language.</h2>
+        <p class="section-intro">A growing set of languages, so more stories feel closer to home.</p>
+      </div>
+      <div class="language-row" aria-label="Supported and planned languages">
+        <span class="language-chip">ગુજરાતી · Gujarati</span>
+        <span class="language-chip">हिन्दी · Hindi</span>
+        <span class="language-chip">தமிழ் · Tamil</span>
+        <span class="language-chip">বাংলা · Bengali</span>
+        <span class="language-chip">मराठी · Marathi</span>
+        <span class="language-chip more">And more to come</span>
+      </div>
+    </section>
+
+    <section class="sarvam-section reveal" aria-labelledby="sarvam-title">
+      <div class="shell">
+        <div class="section-head">
+          <span class="eyebrow">The technology behind Kitab</span>
+          <h2 id="sarvam-title">Built with Sarvam.</h2>
+          <p class="section-intro">A set of language-first tools working together to make every page more accessible.</p>
+        </div>
+        <div class="sarvam-grid">
+          <article class="sarvam-item">
+            <h3>Document AI</h3>
+            <p>Extracts and understands text from a photographed book page.</p>
+          </article>
+          <article class="sarvam-item">
+            <h3>Mayura</h3>
+            <p>Helps translate the page into the language you choose.</p>
+          </article>
+          <article class="sarvam-item">
+            <h3>Bulbul</h3>
+            <p>Turns the words on the page into natural-sounding speech.</p>
+          </article>
+          <article class="sarvam-item">
+            <h3>Saaras</h3>
+            <p>Supports speech recognition for voice-led interaction.</p>
+          </article>
+          <article class="sarvam-item">
+            <h3>Sarvam 105B</h3>
+            <p>Powers thoughtful answers to questions about the page.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="shell reveal" aria-labelledby="next-title">
+      <div class="section-head">
+        <span class="eyebrow">Still being written</span>
+        <h2 id="next-title">What's next?</h2>
+        <p class="section-intro">The next few chapters of the build.</p>
+      </div>
+      <div class="next-grid">
+        <article class="next-card">
+          <span class="next-icon" aria-hidden="true">↗</span>
+          <p>Connect the complete page-scanning and text extraction flow.</p>
+        </article>
+        <article class="next-card">
+          <span class="next-icon" aria-hidden="true">Aa</span>
+          <p>Bring translation and audio playback together in one reading view.</p>
+        </article>
+        <article class="next-card">
+          <span class="next-icon" aria-hidden="true">?</span>
+          <p>Build a page-aware Q&amp;A experience that makes curiosity easy.</p>
+        </article>
+      </div>
+      <div class="build-log"><span><strong>Day 1 of 5</strong> · The first page is taking shape.</span></div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="shell footer-inner">
+      <div>
+        <div class="footer-brand">Kitab<span style="color:var(--orange)">.</span></div>
+        <div class="footer-meta">Sarvam Year-End Hackathon 2026 · Read More Books track</div>
+      </div>
+      <a class="footer-link" href="TODO_GITHUB_URL" target="_blank" rel="noopener noreferrer" aria-label="Visit Kitab GitHub repository">GitHub ↗</a>
+      <a class="footer-link" href="TODO_CONTACT_URL" aria-label="Contact the Kitab team">Contact ↗</a>
+    </div>
+  </footer>
+
+  <script>
+    (() => {
+      const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const revealItems = document.querySelectorAll('.reveal');
+
+      if (reduceMotion || !('IntersectionObserver' in window)) {
+        revealItems.forEach((item) => item.classList.add('is-visible'));
+        return;
+      }
+
+      const observer = new IntersectionObserver((entries, currentObserver) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            entry.target.classList.add('is-visible');
+            currentObserver.unobserve(entry.target);
+          }
+        });
+      }, { threshold: 0.12, rootMargin: '0px 0px -35px 0px' });
+
+      revealItems.forEach((item) => observer.observe(item));
+    })();
+  </script>
+</body>
+</html>
