@@ -12,17 +12,59 @@ Reading more books usually dies at the same place. The book is in English, the t
 
 1. Take a photo of a page.
 2. Document AI Parse turns the page into text, keeping the reading order.
-3. Mayura translates it into the chosen Indian language.
+3. Mayura / Sarvam-Translate translates it into the chosen Indian language.
 4. Bulbul speaks it sentence by sentence in a natural voice.
 5. Hold the mic and ask what a line means. Saaras transcribes the question and Sarvam 105B answers from that page only.
+6. Prism checks whether the page can answer a question before the chat model runs.
+7. Dictate turns a quick spoken thought into a clean note saved to the page.
 
 ## Sarvam products used
 
-- Document AI (Parse) - page photo to text
-- Mayura - translation
-- Bulbul - text to speech
-- Saaras - speech to text for questions
-- Sarvam 105B - grounded answers about the page
+- **Document AI (Parse)** - page photo to text
+- **Mayura** - translation for the core 11 Indian languages
+- **Sarvam-Translate** - translation for the wider 22-language set
+- **Bulbul** - text to speech
+- **Saaras** - speech to text for questions (planned in the reader flow)
+- **Sarvam 105B** - grounded answers about the page
+- **Prism** - decides whether a question can be answered from the page (gates the chat model)
+- **Dictate** - spoken notes, cleaned into finished text
+
+## Run locally
+
+This repo is a Next.js (App Router, TypeScript, Tailwind) app.
+
+1. Install dependencies:
+
+   ```bash
+   npm install
+   ```
+
+2. Copy the env file and add your Sarvam API key:
+
+   ```bash
+   cp .env.local.example .env.local
+   ```
+
+   Then set `SARVAM_API_KEY` in `.env.local`. The key is read only on the server (API routes) and is never sent to the browser.
+
+3. Start the dev server:
+
+   ```bash
+   npm run dev
+   ```
+
+   Open [http://localhost:3000](http://localhost:3000). The reader is at [http://localhost:3000/read](http://localhost:3000/read).
+
+## Routes and Sarvam products
+
+| Route | What it does | Sarvam product |
+| --- | --- | --- |
+| `/api/parse` | Accepts a page photo, submits it to Document AI Parse, polls the job, returns extracted text | Sarvam Document AI (Parse) |
+| `/api/tts` | Accepts page text + language, generates speech, returns WAV audio | Sarvam Bulbul (Text to Speech) |
+| `/api/translate` | Translates page text; uses Mayura for its 11 languages and Sarvam-Translate for the rest | Mayura / Sarvam-Translate |
+| `/api/can-answer` | Checks whether a question can be answered from the page; returns yes/no + confidence | Sarvam Prism |
+| `/api/ask` | Answers a question using only the page text (called only when Prism says the page covers it) | Sarvam 105B |
+| `/api/note` | Accepts a short audio clip and returns cleaned, finished note text | Sarvam Dictate |
 
 ## Status
 
