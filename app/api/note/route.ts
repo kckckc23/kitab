@@ -44,7 +44,7 @@ export async function POST(request: Request): Promise<NextResponse<{ text: strin
 
   const fileValue = formData.get("file");
   if (!(fileValue instanceof File) || fileValue.size === 0) {
-    return NextResponse.json({ error: "No audio was recorded. Hold the note button and speak." }, { status: 400 });
+    return NextResponse.json({ error: "Nothing was recorded. Try again." }, { status: 400 });
   }
 
   const languageCode = formData.get("languageCode");
