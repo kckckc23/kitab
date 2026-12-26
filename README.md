@@ -4,11 +4,39 @@
 
 Snap a page of any book and hear it in your language.
 
+**[Try it live](https://kitab-sarvam.vercel.app)**. No book nearby? Choose **Try a sample page**, then **Translate this page**.
+
 Kitab is a reading companion for people who read in a second language but think in their own. Point your phone at a page of a physical book and it reads that page out loud in the language you choose, shows the translation on screen, and answers questions about any word or line using only that page as its source.
 
 ## Why
 
 Reading more books usually dies at the same place. The book is in English, the thinking happens in your own language, and there is nobody to ask when a sentence does not land. Audiobooks do not help with a physical book you already own, and translation apps break the flow because you have to leave the page.
+
+## What it looks like
+
+| Start with a page | Pick a language | Keep your resolution |
+| --- | --- | --- |
+| ![The Kitab home page](docs/home.png) | ![Choosing a language for a photographed page](docs/language.png) | ![A reading goal with books on the shelf](docs/shelf.png) |
+
+## A page's journey through Sarvam
+
+```mermaid
+flowchart TD
+    photo([Photo of a page]) --> doc[Document AI<br/>reads the text]
+    doc --> translate[Mayura or Sarvam-Translate<br/>writes your language under each line]
+    translate --> bulbul[Bulbul<br/>reads it aloud]
+    translate --> studio[Content Studio<br/>reads it in a voice you love]
+    doc --> prism{Prism<br/>can the page answer this?}
+    speak([Spoken question]) --> saaras[Saaras<br/>turns it into text] --> prism
+    prism -- yes --> llm[Sarvam 105B<br/>answers from the page only]
+    prism -- no --> honest([Kitab says the page doesn't cover it])
+    doc --> talk[Voice Agents<br/>talk about the page]
+    thought([Spoken thought]) --> dictate[Dictate<br/>writes a clean note]
+    doc --> tokens[Token Factory<br/>recall questions and search by meaning]
+    tokens --> shelf([Your shelf])
+    dictate --> shelf
+    shelf --> coach[Cowork<br/>recaps your week]
+```
 
 ## How it works
 
@@ -21,24 +49,39 @@ Reading more books usually dies at the same place. The book is in English, the t
 7. Dictate turns a quick spoken thought into a clean note saved beside the line.
 8. Remember a page and Token Factory writes three questions about it. Kitab asks them again after 1, 3, 7, 16 and 35 days.
 9. Find any page on your shelf by what it was about, not the exact words.
-10. Record a short clip and hear pages in your own voice, or that of someone who has agreed.
+10. Record a short clip and hear pages in your own voice, or that of a parent, grandparent or friend who has agreed.
+11. Set a reading goal for the year, file pages under your books, and see how many you have finished and which days you read.
+
+Pages, translations, books, goals and voices are kept on your device. There are no accounts. Opening a saved page again uses its saved translation, so it makes no new requests.
 
 The website itself is available in English and ten Indian languages: Hindi, Bengali, Tamil, Marathi, Gujarati, Telugu, Kannada, Malayalam, Punjabi and Odia. It follows the browser’s language at first, and the globe in the header changes it. To add a language, translate the messages in `lib/i18n/messages.ts` and list it in `lib/i18n/index.ts`.
 
 ## Sarvam products used
 
-- **Document AI (Parse)** - page photo to text
-- **Mayura** - translation for the core 11 Indian languages
-- **Sarvam-Translate** - translation for the wider 22-language set
-- **Bulbul** - text to speech in 10 Indian languages
-- **Saaras** - speech to text for spoken questions
-- **Sarvam 105B** - grounded answers about the page
-- **Prism** - decides whether a question can be answered from the page (gates the chat model)
-- **Dictate** - spoken notes, cleaned into finished text
-- **Token Factory** - Gemma 4 writes recall questions, EmbeddingGemma 2 powers search by meaning
-- **Content Studio (Instant Voice Cloning)** - reads pages in a recorded voice. The clip stays on the reader's device and is sent only to read a line
-- **Voice Agents** - a spoken conversation about the page (optional, see below)
-- **Cowork (Managed Agents)** - a reading coach that recaps the week (optional, see below)
+Kitab uses all 11 products, each for a job the reader can see.
+
+| # | Product | What it does in Kitab |
+| --- | --- | --- |
+| 1 | **Document AI** | Turns the page photo into text, in reading order |
+| 2 | **Mayura / Sarvam-Translate** | Writes your language under each line: Mayura for its 11 languages, Sarvam-Translate for the rest of the 22 |
+| 3 | **Bulbul** | Reads the page aloud in 10 Indian languages |
+| 4 | **Saaras** | Turns a spoken question into text |
+| 5 | **Sarvam Prism** | Checks whether the page can answer a question before the chat model runs |
+| 6 | **Sarvam 105B** | Answers questions using only the page |
+| 7 | **Dictate** | Turns a spoken thought into a clean note beside the line |
+| 8 | **Token Factory** | Gemma 4 writes recall questions, and EmbeddingGemma 2 finds pages by meaning |
+| 9 | **Content Studio** | Reads pages in the voice of someone you love, through Instant Voice Cloning |
+| 10 | **Voice Agents** | Holds a spoken conversation about the page |
+| 11 | **Cowork** | Runs the reading coach that recaps your week, as a Managed Agent |
+
+## Status
+
+Everything listed above is built and switched on in the [live app](https://kitab-sarvam.vercel.app).
+
+- **Reading:** 22 languages for translation, 10 of them with audio
+- **Website:** English and ten Indian languages
+- **Remembering:** recall questions, notes, search by meaning, weekly recap, reading goals and books
+- **Next:** audio for more languages, and native speakers checking the website translations
 
 ## Run locally
 
@@ -66,9 +109,9 @@ This repo is a Next.js (App Router, TypeScript, Tailwind) app.
 
    Open [http://localhost:3000](http://localhost:3000). The reader is at [http://localhost:3000/read](http://localhost:3000/read).
 
-## Optional features
+## Set up Cowork and Voice Agents
 
-Both stay hidden until they are set up.
+The live app has both. In your own copy, their buttons stay hidden until you add these settings.
 
 **Weekly recap.** Create the coach once, then add the ID it prints to `.env.local`:
 
