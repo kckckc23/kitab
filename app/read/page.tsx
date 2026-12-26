@@ -1,60 +1,51 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
+import { LanguageDialog } from "@/components/LanguageDialog";
+import { Mascot } from "@/components/Mascot";
+import { PhotoButton } from "@/components/PhotoButton";
+import { SAMPLE_PAGE, takeIncomingPhoto } from "@/lib/incoming-page";
+import { DEFAULT_LANGUAGE, LANGUAGES, findLanguage, htmlLang, languageColor, loadLanguage, saveLanguage } from "@/lib/languages";
+import { toPassages, type Passage } from "@/lib/passages";
 
-type Engine = "Mayura" | "Sarvam-Translate";
-type Lang = { code: string; label: string; name: string; engine: Engine; tts: boolean };
-type ParseRes = { text?: string; error?: string };
-type CanAnswerRes = { canAnswer?: boolean; confidence?: number; error?: string };
-type AskRes = { answer?: string; error?: string };
-type NoteRes = { text?: string; error?: string };
-type TranslateRes = { translatedText?: string; engine?: string; error?: string };
-type Note = { id: string; text: string; createdAt: string; lang: string; pageKey: string };
-
-const LANGUAGES: Lang[] = [
-  { code: "hi-IN", label: "हिन्दी", name: "Hindi", engine: "Mayura", tts: true },
-  { code: "bn-IN", label: "বাংলা", name: "Bengali", engine: "Mayura", tts: true },
-  { code: "ta-IN", label: "தமிழ்", name: "Tamil", engine: "Mayura", tts: true },
-  { code: "te-IN", label: "తెలుగు", name: "Telugu", engine: "Mayura", tts: false },
-  { code: "mr-IN", label: "मराठी", name: "Marathi", engine: "Mayura", tts: true },
-  { code: "gu-IN", label: "ગુજરાતી", name: "Gujarati", engine: "Mayura", tts: true },
-  { code: "kn-IN", label: "ಕನ್ನಡ", name: "Kannada", engine: "Mayura", tts: false },
-  { code: "ml-IN", label: "മലയാളം", name: "Malayalam", engine: "Mayura", tts: false },
-  { code: "pa-IN", label: "ਪੰਜਾਬੀ", name: "Punjabi", engine: "Mayura", tts: false },
-  { code: "od-IN", label: "ଓଡ଼ିଆ", name: "Odia", engine: "Mayura", tts: false },
-  { code: "as-IN", label: "অসমীয়া", name: "Assamese", engine: "Sarvam-Translate", tts: false },
-  { code: "ur-IN", label: "اردو", name: "Urdu", engine: "Sarvam-Translate", tts: false },
-  { code: "ne-IN", label: "नेपाली", name: "Nepali", engine: "Sarvam-Translate", tts: false },
-  { code: "kok-IN", label: "कोंकणी", name: "Konkani", engine: "Sarvam-Translate", tts: false },
-  { code: "ks-IN", label: "कॉशुर", name: "Kashmiri", engine: "Sarvam-Translate", tts: false },
-  { code: "sd-IN", label: "سنڌي", name: "Sindhi", engine: "Sarvam-Translate", tts: false },
-  { code: "sa-IN", label: "संस्कृतम्", name: "Sanskrit", engine: "Sarvam-Translate", tts: false },
-  { code: "sat-IN", label: "ᱥᱟᱱᱛᱟᱲᱤ", name: "Santali", engine: "Sarvam-Translate", tts: false },
-  { code: "mni-IN", label: "মৈতৈলোন্", name: "Manipuri", engine: "Sarvam-Translate", tts: false },
-  { code: "brx-IN", label: "बड़ो", name: "Bodo", engine: "Sarvam-Translate", tts: false },
-  { code: "mai-IN", label: "मैथिली", name: "Maithili", engine: "Sarvam-Translate", tts: false },
-  { code: "doi-IN", label: "डोगरी", name: "Dogri", engine: "Sarvam-Translate", tts: false },
-];
+/** `line` is the passage a note belongs to. Notes saved before lines existed have none. */
+type Note = { id: string; text: string; createdAt: string; lang: string; pageKey: string; line?: number | null };
+type Answer = { id: string; line: number | null; question: string; text: string | null; error?: boolean };
+type Stage = "empty" | "reading" | "failed" | "ready";
+type Recorder = "idle" | "recording" | "saving";
+type Playback = { line: number; state: "loading" | "playing" | "paused" };
 
 const NOTES_KEY = "kitab.notes.v1";
+const TRANSLATE_WORKERS = 3;
+const SILENCE = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=";
 
 function errMsg(payload: unknown, fallback: string): string {
   if (payload && typeof payload === "object") {
     const r = payload as { error?: unknown; detail?: unknown; message?: unknown };
-    if (typeof r.error === "string" && r.error.trim()) return r.error;
-    if (typeof r.detail === "string" && r.detail.trim()) return r.detail;
-    if (typeof r.message === "string" && r.message.trim()) return r.message;
+    for (const v of [r.error, r.detail, r.message]) if (typeof v === "string" && v.trim()) return v;
   }
   return fallback;
 }
 
+async function post<T>(url: string, body: FormData | object, fallback: string): Promise<T> {
+  const isForm = body instanceof FormData;
+  const res = await fetch(url, {
+    method: "POST",
+    headers: isForm ? undefined : { "Content-Type": "application/json" },
+    body: isForm ? body : JSON.stringify(body),
+  });
+  const payload = (await res.json().catch(() => null)) as T | null;
+  if (!res.ok || !payload) throw new Error(errMsg(payload, fallback));
+  return payload;
+}
+
+const messageOf = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
+const newId = () => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+
 function loadNotes(): Note[] {
-  if (typeof window === "undefined") return [];
   try {
-    const raw = window.localStorage.getItem(NOTES_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw) as unknown;
+    const parsed = JSON.parse(window.localStorage.getItem(NOTES_KEY) ?? "[]") as unknown;
     return Array.isArray(parsed) ? (parsed as Note[]) : [];
   } catch {
     return [];
@@ -62,346 +53,526 @@ function loadNotes(): Note[] {
 }
 
 export default function ReadPage() {
-  const [file, setFile] = useState<File | null>(null);
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [stage, setStage] = useState<Stage>("empty");
+  const [photo, setPhoto] = useState<{ file: File; url: string } | null>(null);
+  const [readError, setReadError] = useState("");
   const [pageText, setPageText] = useState("");
-  const [language, setLanguage] = useState("hi-IN");
-  const [audioUrl, setAudioUrl] = useState<string | null>(null);
-  const [isParsing, setIsParsing] = useState(false);
-  const [isSpeaking, setIsSpeaking] = useState(false);
-  const [parseError, setParseError] = useState<string | null>(null);
-  const [ttsError, setTtsError] = useState<string | null>(null);
-  const [statusNote, setStatusNote] = useState<string | null>(null);
+  const [pageKey, setPageKey] = useState("");
+  const [passages, setPassages] = useState<Passage[]>([]);
 
+  const [language, setLanguage] = useState(DEFAULT_LANGUAGE);
+  const [picking, setPicking] = useState(false);
+  const [glosses, setGlosses] = useState<Record<number, string>>({});
+  const [translating, setTranslating] = useState(false);
+  const [translateError, setTranslateError] = useState("");
+
+  const [selected, setSelected] = useState<number | null>(null);
+  const [playback, setPlayback] = useState<Playback | null>(null);
   const [question, setQuestion] = useState("");
-  const [answer, setAnswer] = useState<string | null>(null);
-  const [askError, setAskError] = useState<string | null>(null);
-  const [isAsking, setIsAsking] = useState(false);
-
+  const [answers, setAnswers] = useState<Answer[]>([]);
   const [notes, setNotes] = useState<Note[]>([]);
-  const [isRecording, setIsRecording] = useState(false);
-  const [noteError, setNoteError] = useState<string | null>(null);
-  const [isSavingNote, setIsSavingNote] = useState(false);
-
-  const [translatedText, setTranslatedText] = useState<string | null>(null);
-  const [translateError, setTranslateError] = useState<string | null>(null);
-  const [isTranslating, setIsTranslating] = useState(false);
-  const [translateEngine, setTranslateEngine] = useState<string | null>(null);
-  const [pageKey, setPageKey] = useState<string>("default");
+  const [recorder, setRecorder] = useState<Recorder>("idle");
+  const [dockError, setDockError] = useState("");
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
-  const chunksRef = useRef<Blob[]>([]);
-  const streamRef = useRef<MediaStream | null>(null);
+  const audioCache = useRef(new Map<string, Promise<string>>());
+  const glossCache = useRef(new Map<string, string>());
+  // Each run counter lets a late response notice that the reader has moved on.
+  const pageRun = useRef(0);
+  const translateRun = useRef(0);
+  const playRun = useRef(0);
+  const mediaRecorder = useRef<MediaRecorder | null>(null);
+  const stream = useRef<MediaStream | null>(null);
 
-  useEffect(() => { setNotes(loadNotes()); }, []);
+  const lang = findLanguage(language);
+  const asking = answers.some((a) => a.text === null);
+
   useEffect(() => {
+    const code = loadLanguage();
+    setLanguage(code);
+    setNotes(loadNotes());
+    const incoming = takeIncomingPhoto();
+    if (incoming) void readPhoto(incoming, code);
+    // Runs once: picks up whatever the home screen handed over.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => () => { if (photo) URL.revokeObjectURL(photo.url); }, [photo]);
+  useEffect(() => {
+    const cache = audioCache.current;
     return () => {
-      if (previewUrl) URL.revokeObjectURL(previewUrl);
-      if (audioUrl) URL.revokeObjectURL(audioUrl);
-      if (streamRef.current) streamRef.current.getTracks().forEach((t) => t.stop());
+      forgetAudio(cache);
+      stream.current?.getTracks().forEach((t) => t.stop());
     };
-  }, [previewUrl, audioUrl]);
+  }, []);
 
-  function persistNotes(updater: (prev: Note[]) => Note[]) {
-    setNotes((prev) => {
-      const next = updater(prev);
-      try { window.localStorage.setItem(NOTES_KEY, JSON.stringify(next)); } catch { /* ignore */ }
-      return next;
-    });
+  function forgetAudio(cache: Map<string, Promise<string>>) {
+    cache.forEach((url) => void url.then(URL.revokeObjectURL, () => undefined));
+    cache.clear();
   }
 
-  function onFileChange(next: File | null) {
-    setFile(next);
-    setParseError(null); setTtsError(null); setStatusNote(null);
-    setPageText(""); setAnswer(null); setAskError(null); setTranslatedText(null); setTranslateError(null);
-    setAudioUrl((c) => { if (c) URL.revokeObjectURL(c); return null; });
-    setPreviewUrl((c) => { if (c) URL.revokeObjectURL(c); return next ? URL.createObjectURL(next) : null; });
+  function stopAudio() {
+    playRun.current++;
+    audioRef.current?.pause();
+    setPlayback(null);
   }
 
-  async function handleParse() {
-    if (!file) { setParseError("Pick a page photo first."); return; }
-    setIsParsing(true); setParseError(null); setTtsError(null); setStatusNote("Reading the page...");
-    setAnswer(null); setAskError(null); setTranslatedText(null);
+  /* Opening a page */
+
+  function clearPage() {
+    stopAudio();
+    pageRun.current++;
+    translateRun.current++;
+    forgetAudio(audioCache.current);
+    glossCache.current.clear();
+    setPassages([]); setGlosses({}); setAnswers([]); setSelected(null); setPageText(""); setPageKey("");
+    setTranslating(false); setTranslateError(""); setDockError(""); setReadError("");
+  }
+
+  async function readPhoto(file: File, code: string) {
+    clearPage();
+    const run = pageRun.current;
+    setPhoto({ file, url: URL.createObjectURL(file) });
+    setStage("reading");
     try {
-      const fd = new FormData();
-      fd.append("file", file);
-      const res = await fetch("/api/parse", { method: "POST", body: fd });
-      const payload = (await res.json().catch(() => null)) as ParseRes | null;
-      if (!res.ok) throw new Error(errMsg(payload, "Could not read this page. Please try again."));
-      const text = payload?.text?.trim() || "";
-      if (!text) throw new Error("No text came back from the page. Try a clearer photo.");
-      setPageText(text);
-      setPageKey(`${file.name}:${text.slice(0, 48)}`);
-      setStatusNote("Page ready.");
+      const form = new FormData();
+      form.append("file", file);
+      const { text } = await post<{ text?: string }>("/api/parse", form, "This page could not be read. Check your connection and try again.");
+      if (run !== pageRun.current) return;
+      if (!text?.trim()) throw new Error("No text was found in this photo. Try again in better light, with the page filling the frame.");
+      show(text.trim(), `${file.name}:${text.trim().slice(0, 48)}`, code);
     } catch (e) {
-      setParseError(e instanceof Error ? e.message : "Could not read this page.");
-      setStatusNote(null);
-    } finally { setIsParsing(false); }
+      if (run !== pageRun.current) return;
+      setReadError(messageOf(e, "This page could not be read."));
+      setStage("failed");
+    }
   }
 
-  async function handleSpeak() {
-    const text = pageText.trim();
-    if (!text) { setTtsError("Read a page first, then press play."); return; }
-    const lang = LANGUAGES.find((l) => l.code === language);
-    if (!lang?.tts) { setTtsError("Audio is available for Hindi, Bengali, Tamil, Marathi and Gujarati right now. Pick one of those to listen."); return; }
-    setIsSpeaking(true); setTtsError(null);
-    try {
-      const res = await fetch("/api/tts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, languageCode: language }) });
-      if (!res.ok) { const p = (await res.json().catch(() => null)) as unknown; throw new Error(errMsg(p, "Could not generate audio.")); }
-      const blob = await res.blob();
-      if (!blob.size) throw new Error("The audio came back empty. Please try again.");
-      const url = URL.createObjectURL(blob);
-      setAudioUrl((c) => { if (c) URL.revokeObjectURL(c); return url; });
-      requestAnimationFrame(() => { const a = audioRef.current; if (a) { a.load(); void a.play().catch(() => undefined); } });
-    } catch (e) { setTtsError(e instanceof Error ? e.message : "Could not generate audio."); }
-    finally { setIsSpeaking(false); }
+  function openText(text: string, key: string, code: string) {
+    clearPage();
+    setPhoto(null);
+    show(text, key, code);
   }
 
-  async function handleTranslate() {
-    const text = pageText.trim();
-    if (!text) { setTranslateError("Read a page first, then translate."); return; }
-    setIsTranslating(true); setTranslateError(null); setTranslatedText(null); setTranslateEngine(null);
-    try {
-      const res = await fetch("/api/translate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text, targetLanguage: language, sourceLanguage: "auto" }) });
-      const payload = (await res.json().catch(() => null)) as TranslateRes | null;
-      if (!res.ok) throw new Error(errMsg(payload, "Could not translate this page."));
-      setTranslatedText(payload?.translatedText?.trim() || "");
-      setTranslateEngine(payload?.engine || null);
-    } catch (e) { setTranslateError(e instanceof Error ? e.message : "Could not translate this page."); }
-    finally { setIsTranslating(false); }
+  function show(text: string, key: string, code: string) {
+    const next = toPassages(text);
+    setPageText(text);
+    setPageKey(key);
+    setPassages(next);
+    setStage("ready");
+    void translate(next, code);
   }
 
-  async function handleAsk() {
-    const q = question.trim();
-    if (!pageText.trim()) { setAskError("Read a page first, then ask about it."); return; }
-    if (!q) { setAskError("Type a question about this page."); return; }
-    setIsAsking(true); setAskError(null); setAnswer(null);
-    try {
-      const gateRes = await fetch("/api/can-answer", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pageText, question: q }) });
-      const gate = (await gateRes.json().catch(() => null)) as CanAnswerRes | null;
-      if (!gateRes.ok) throw new Error(errMsg(gate, "Could not check this question."));
-      const confidence = typeof gate?.confidence === "number" ? gate.confidence : 0;
-      if (!gate?.canAnswer || confidence < 0.6) {
-        setAnswer("This page does not seem to cover that.");
-        return;
+  /* Translation */
+
+  async function translate(lines: Passage[], code: string) {
+    const run = ++translateRun.current;
+    const have: Record<number, string> = {};
+    const queue: number[] = [];
+    lines.forEach((_, i) => {
+      const cached = glossCache.current.get(`${code}:${i}`);
+      if (cached) have[i] = cached;
+      else queue.push(i);
+    });
+    setGlosses(have);
+    setTranslateError("");
+    if (!queue.length) { setTranslating(false); return; }
+    setTranslating(true);
+
+    let failure = "";
+    async function worker() {
+      while (queue.length && !failure && run === translateRun.current) {
+        const i = queue.shift() as number;
+        try {
+          const { translatedText } = await post<{ translatedText?: string }>(
+            "/api/translate",
+            { text: lines[i].text, targetLanguage: code, sourceLanguage: "auto" },
+            "The translation did not come through.",
+          );
+          if (run !== translateRun.current) return;
+          const gloss = translatedText?.trim();
+          if (!gloss) throw new Error("The translation came back empty.");
+          glossCache.current.set(`${code}:${i}`, gloss);
+          setGlosses((g) => ({ ...g, [i]: gloss }));
+        } catch (e) {
+          failure ||= messageOf(e, "The translation did not come through.");
+        }
       }
-      const askRes = await fetch("/api/ask", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pageText, question: q }) });
-      const askPayload = (await askRes.json().catch(() => null)) as AskRes | null;
-      if (!askRes.ok) throw new Error(errMsg(askPayload, "Could not answer this question."));
-      setAnswer(askPayload?.answer?.trim() || "No answer came back.");
-    } catch (e) { setAskError(e instanceof Error ? e.message : "Could not answer this question."); }
-    finally { setIsAsking(false); }
+    }
+    await Promise.all(Array.from({ length: TRANSLATE_WORKERS }, worker));
+    if (run !== translateRun.current) return;
+    setTranslating(false);
+    setTranslateError(failure);
   }
 
-  async function startNote() {
-    setNoteError(null);
-    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
-      setNoteError("Audio recording is not supported in this browser.");
+  function changeLanguage(code: string) {
+    if (code === language) return;
+    stopAudio();
+    setDockError("");
+    setLanguage(code);
+    saveLanguage(code);
+    if (passages.length) void translate(passages, code);
+  }
+
+  /* Listening */
+
+  function audioFor(line: number, text: string): Promise<string> {
+    const key = `${language}:${line}`;
+    const cached = audioCache.current.get(key);
+    if (cached) return cached;
+    const url = (async () => {
+      const res = await fetch("/api/tts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text, languageCode: language }),
+      });
+      if (!res.ok) throw new Error(errMsg(await res.json().catch(() => null), "The audio could not be made. Try again."));
+      return URL.createObjectURL(await res.blob());
+    })();
+    audioCache.current.set(key, url);
+    url.catch(() => audioCache.current.delete(key));
+    return url;
+  }
+
+  async function playLine(line: number) {
+    const audio = audioRef.current;
+    if (!audio) return;
+    const run = ++playRun.current;
+    audio.pause();
+    setDockError("");
+    if (!lang.tts) {
+      const spoken = LANGUAGES.filter((l) => l.tts).map((l) => l.name);
+      setDockError(`${lang.name} can’t be read aloud yet. Audio works in ${spoken.slice(0, -1).join(", ")} and ${spoken.at(-1)}.`);
       return;
     }
+    const text = glosses[line];
+    if (!text) {
+      setPlayback(null);
+      setDockError(translating ? "That line is still being translated. Try again in a moment." : "That line has no translation to read aloud.");
+      return;
+    }
+    setPlayback({ line, state: "loading" });
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      streamRef.current = stream;
-      const mime = MediaRecorder.isTypeSupported("audio/webm;codecs=opus") ? "audio/webm;codecs=opus" : "audio/webm";
-      const recorder = new MediaRecorder(stream, { mimeType: mime });
-      chunksRef.current = [];
-      recorder.ondataavailable = (ev) => { if (ev.data.size > 0) chunksRef.current.push(ev.data); };
-      recorder.onstop = async () => {
-        stream.getTracks().forEach((t) => t.stop());
-        streamRef.current = null;
-        const blob = new Blob(chunksRef.current, { type: mime });
-        chunksRef.current = [];
-        if (!blob.size) { setNoteError("No audio was captured. Try again."); return; }
-        setIsSavingNote(true);
-        try {
-          const fd = new FormData();
-          fd.append("file", blob, "note.webm");
-          fd.append("languageCode", language);
-          const res = await fetch("/api/note", { method: "POST", body: fd });
-          const payload = (await res.json().catch(() => null)) as NoteRes | null;
-          if (!res.ok) throw new Error(errMsg(payload, "Could not save this note."));
-          const text = payload?.text?.trim();
-          if (!text) throw new Error("No note text came back.");
-          const note: Note = { id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, text, createdAt: new Date().toISOString(), lang: language, pageKey };
-          persistNotes((prev) => [note, ...prev]);
-        } catch (e) { setNoteError(e instanceof Error ? e.message : "Could not save this note."); }
-        finally { setIsSavingNote(false); }
+      const url = await audioFor(line, text);
+      if (run !== playRun.current) return;
+      audio.src = url;
+      await audio.play();
+      if (run !== playRun.current) return;
+      setPlayback({ line, state: "playing" });
+      document.getElementById(`line-${line}`)?.scrollIntoView({ block: "nearest" });
+      if (glosses[line + 1]) audioFor(line + 1, glosses[line + 1]).catch(() => undefined);
+    } catch (e) {
+      if (run !== playRun.current) return;
+      setPlayback(null);
+      setDockError(messageOf(e, "The audio could not be played."));
+    }
+  }
+
+  /** iOS only lets an element play later if it first played inside a tap. */
+  function startPlaying(line: number) {
+    const audio = audioRef.current;
+    if (audio && !audio.src) {
+      audio.src = SILENCE;
+      void audio.play().catch(() => undefined);
+    }
+    void playLine(line);
+  }
+
+  function togglePlay() {
+    const audio = audioRef.current;
+    if (playback?.state === "playing") {
+      audio?.pause();
+      setPlayback({ ...playback, state: "paused" });
+    } else if (playback?.state === "paused") {
+      void audio?.play();
+      setPlayback({ ...playback, state: "playing" });
+    } else if (playback) {
+      stopAudio();
+    } else {
+      startPlaying(selected ?? 0);
+    }
+  }
+
+  function onAudioEnded() {
+    if (playback?.state !== "playing") return; // the silent unlock clip also ends
+    if (playback.line + 1 < passages.length) void playLine(playback.line + 1);
+    else setPlayback(null);
+  }
+
+  /* Asking */
+
+  async function ask(text: string, line: number | null) {
+    const q = text.trim();
+    if (!q || asking) return;
+    const id = newId();
+    const run = pageRun.current;
+    const settle = (patch: Partial<Answer>) => {
+      if (run !== pageRun.current) return;
+      setAnswers((all) => all.map((a) => (a.id === id ? { ...a, ...patch } : a)));
+      reveal(id);
+    };
+    setAnswers((all) => [...all, { id, line, question: q, text: null }]);
+    setQuestion("");
+    reveal(id);
+    const body = {
+      pageText,
+      question: line === null ? q : `${q}\n\nThe question is about this line: "${passages[line].text}"`,
+    };
+    try {
+      const gate = await post<{ canAnswer?: boolean; confidence?: number }>("/api/can-answer", body, "The question could not be checked. Try again.");
+      if (!gate.canAnswer || (gate.confidence ?? 0) < 0.6) {
+        settle({ text: "This page doesn’t say. Kitab only answers from the page in front of you." });
+        return;
+      }
+      const { answer } = await post<{ answer?: string }>("/api/ask", body, "The answer did not come through. Try again.");
+      if (!answer?.trim()) throw new Error("The answer came back empty. Try again.");
+      settle({ text: answer.trim() });
+    } catch (e) {
+      settle({ text: messageOf(e, "The answer did not come through. Try again."), error: true });
+    }
+  }
+
+  function reveal(id: string) {
+    requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ block: "nearest" }));
+  }
+
+  function onAskSubmit(e: FormEvent) {
+    e.preventDefault();
+    void ask(question, selected);
+  }
+
+  /* Notes */
+
+  function updateNotes(change: (prev: Note[]) => Note[]) {
+    const next = change(loadNotes());
+    try { window.localStorage.setItem(NOTES_KEY, JSON.stringify(next)); } catch { /* kept for this visit only */ }
+    setNotes(next);
+  }
+
+  async function startNote(line: number | null) {
+    if (recorder !== "idle") return;
+    setDockError("");
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+      setDockError("This browser can’t record audio. Try Chrome or Safari.");
+      return;
+    }
+    stopAudio();
+    const noteLang = language;
+    const notePage = pageKey;
+    try {
+      const mic = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream.current = mic;
+      const mimeType = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"].find((t) => MediaRecorder.isTypeSupported(t));
+      const rec = new MediaRecorder(mic, mimeType ? { mimeType } : undefined);
+      const chunks: Blob[] = [];
+      rec.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data); };
+      rec.onstop = () => {
+        mic.getTracks().forEach((t) => t.stop());
+        stream.current = null;
+        void saveNote(new Blob(chunks, { type: rec.mimeType }), noteLang, notePage, line);
       };
-      mediaRecorderRef.current = recorder;
-      recorder.start();
-      setIsRecording(true);
+      mediaRecorder.current = rec;
+      rec.start();
+      setRecorder("recording");
     } catch {
-      setNoteError("Microphone access was denied or unavailable.");
+      stream.current?.getTracks().forEach((t) => t.stop());
+      stream.current = null;
+      setDockError("Kitab can’t use the microphone. Allow it in your browser’s site settings, then try again.");
     }
   }
 
   function stopNote() {
-    const rec = mediaRecorderRef.current;
-    if (rec && rec.state !== "inactive") rec.stop();
-    setIsRecording(false);
+    if (mediaRecorder.current?.state === "recording") {
+      setRecorder("saving");
+      mediaRecorder.current.stop();
+    }
   }
 
-  function deleteNote(id: string) { persistNotes((prev) => prev.filter((n) => n.id !== id)); }
+  async function saveNote(audio: Blob, noteLang: string, notePage: string, line: number | null) {
+    try {
+      if (!audio.size) throw new Error("Nothing was recorded. Try again.");
+      const form = new FormData();
+      form.append("file", audio, audio.type.includes("mp4") ? "note.mp4" : "note.webm");
+      form.append("languageCode", noteLang);
+      const { text } = await post<{ text?: string }>("/api/note", form, "The note could not be saved. Try again.");
+      if (!text?.trim()) throw new Error("No speech was heard. Try again, closer to the microphone.");
+      const note: Note = { id: newId(), text: text.trim(), createdAt: new Date().toISOString(), lang: noteLang, pageKey: notePage, line };
+      updateNotes((prev) => [note, ...prev]);
+      reveal(note.id);
+    } catch (e) {
+      setDockError(messageOf(e, "The note could not be saved. Try again."));
+    } finally {
+      setRecorder("idle");
+    }
+  }
 
-  const selectedLanguage = LANGUAGES.find((l) => l.code === language) ?? LANGUAGES[0];
-  const pageNotes = notes.filter((n) => !n.pageKey || n.pageKey === pageKey || pageKey === "default");
+  /* Rendering */
 
-  return (
-    <main className="min-h-screen">
-      <div className="mx-auto flex w-full max-w-[1120px] flex-col px-5 pb-16 pt-8 sm:px-8 sm:pt-10">
-        <header className="flex items-center justify-between gap-4">
-          <Link href="/" className="font-[family-name:var(--font-display)] text-[1.35rem] font-extrabold tracking-[-0.04em]" aria-label="Kitab home">
-            Kitab<span className="text-[var(--orange)]">.</span>
-          </Link>
-          <Link href="/" className="text-sm text-[var(--muted)] underline decoration-[rgba(168,175,197,0.35)] underline-offset-4 transition hover:text-[var(--orange)]">Back home</Link>
-        </header>
+  const pageNotes = notes.filter((n) => !n.pageKey || n.pageKey === pageKey);
 
-        <div className="max-w-[760px] pb-8 pt-10 sm:pt-14">
-          <p className="mb-3 text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--orange)]">The reader</p>
-          <h1 className="font-[family-name:var(--font-display)] text-[clamp(2rem,7vw,3.4rem)] font-bold leading-[1.05] tracking-[-0.05em] text-[var(--text)]">Bring a page to life.</h1>
-          <p className="mt-4 max-w-[640px] text-[1rem] leading-8 text-[var(--muted)]">Snap a page, pick a language, hear it read aloud, ask about a line, or save a spoken note.</p>
-        </div>
-
-        <div className="grid gap-5 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)]">
-          <section className="rounded-[24px] border border-[var(--line)] bg-[linear-gradient(160deg,rgba(23,34,72,0.82),rgba(14,22,49,0.8))] p-5 sm:p-6">
-            <div className="flex items-center gap-3">
-              <span className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[rgba(255,155,87,0.35)] text-xs font-bold text-[var(--orange)]">1</span>
-              <h2 className="font-[family-name:var(--font-display)] text-lg font-semibold tracking-[-0.02em]">Snap a page</h2>
-            </div>
-            <p className="mt-4 text-sm leading-7 text-[var(--muted)]">Use your camera or pick a photo. A clear, well-lit page works best.</p>
-            <label className="mt-5 flex min-h-[220px] cursor-pointer flex-col items-center justify-center rounded-[20px] border border-dashed border-[rgba(190,201,237,0.26)] bg-[rgba(255,255,255,0.02)] px-5 py-6 text-center transition hover:border-[rgba(255,155,87,0.45)] hover:bg-[rgba(255,155,87,0.04)]">
-              <input type="file" accept="image/*" capture="environment" className="sr-only" onChange={(e) => onFileChange(e.target.files?.[0] ?? null)} />
-              {previewUrl ? (
-                <div className="w-full">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={previewUrl} alt="Selected page preview" className="mx-auto max-h-[320px] w-auto rounded-xl border border-[var(--line)] object-contain" />
-                  <p className="mt-4 text-sm text-[var(--muted)]">{file?.name ?? "Page selected"} · tap to change</p>
-                </div>
-              ) : (
-                <div className="flex flex-col items-center">
-                  <span className="mb-4 inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-[rgba(255,155,87,0.1)] text-2xl text-[var(--orange)]">⌾</span>
-                  <span className="font-[family-name:var(--font-display)] text-base font-semibold text-[var(--text)]">Take a photo or choose a file</span>
-                  <span className="mt-2 text-sm text-[var(--muted)]">JPG, PNG, HEIC</span>
-                </div>
-              )}
-            </label>
-            <button type="button" onClick={handleParse} disabled={isParsing || !file} className="mt-5 inline-flex min-h-12 w-full items-center justify-center rounded-xl border border-[var(--orange)] bg-[var(--orange)] px-5 text-sm font-bold text-[#1f140d] transition hover:brightness-110 disabled:border-[var(--line)] disabled:bg-[rgba(255,255,255,0.04)] disabled:text-[var(--faint)] disabled:opacity-70 sm:w-auto">
-              {isParsing ? "Reading page..." : "Read this page"}
-            </button>
-            {statusNote ? <p className="mt-4 text-sm text-[#c9d1e3]" aria-live="polite">{statusNote}</p> : null}
-            {parseError ? <p className="mt-4 rounded-xl border border-[rgba(255,138,138,0.28)] bg-[rgba(255,138,138,0.08)] px-4 py-3 text-sm leading-6 text-[#ffb8b8]" role="alert">{parseError}</p> : null}
-          </section>
-
-          <section className="rounded-[24px] border border-[var(--line)] bg-[linear-gradient(160deg,rgba(23,34,72,0.82),rgba(14,22,49,0.8))] p-5 sm:p-6">
-            <div className="flex items-center gap-3">
-              <span className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[rgba(255,155,87,0.35)] text-xs font-bold text-[var(--orange)]">2</span>
-              <h2 className="font-[family-name:var(--font-display)] text-lg font-semibold tracking-[-0.02em]">Pick a language</h2>
-            </div>
-            <p className="mt-4 text-sm leading-7 text-[var(--muted)]">22 Indian languages. The chip shows which translation engine runs for it.</p>
-            <div className="mt-5 flex flex-wrap gap-2" aria-label="Choose a language">
-              {LANGUAGES.map((l) => {
-                const active = l.code === language;
-                return (
-                  <button key={l.code} type="button" onClick={() => setLanguage(l.code)} aria-pressed={active} className={["rounded-full border px-3 py-2 text-[13px] transition", active ? "border-[rgba(255,155,87,0.55)] bg-[rgba(255,155,87,0.14)] text-[#ffd2b3]" : "border-[var(--line)] bg-[rgba(255,255,255,0.03)] text-[#dce0eb] hover:border-[rgba(255,155,87,0.28)]"].join(" ")}>
-                    <span className="font-medium">{l.label}</span>
-                    <span className="ml-1.5 opacity-70">{l.name}</span>
-                    <span className={`ml-2 rounded-full px-1.5 py-0.5 text-[10px] ${l.engine === "Mayura" ? "bg-[rgba(255,155,87,0.16)] text-[#ffbf8f]" : "bg-[rgba(140,160,255,0.14)] text-[#c7d2ff]"}`}>{l.engine === "Mayura" ? "Mayura" : "ST"}</span>
-                  </button>
-                );
-              })}
-            </div>
-            <p className="mt-3 text-xs text-[var(--faint)]"><span className="text-[#ffbf8f]">Mayura</span> = 11 languages. <span className="text-[#c7d2ff]">ST</span> = Sarvam-Translate for the rest.</p>
-
-            <div className="mt-8 flex items-center gap-3">
-              <span className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[rgba(255,155,87,0.35)] text-xs font-bold text-[var(--orange)]">3</span>
-              <h2 className="font-[family-name:var(--font-display)] text-lg font-semibold tracking-[-0.02em]">Listen &amp; translate</h2>
-            </div>
-            <p className="mt-4 text-sm leading-7 text-[var(--muted)]">
-              Hear the page in <span className="text-[var(--text)]">{selectedLanguage.name}</span>{selectedLanguage.tts ? "" : " (translation available; audio coming for this language)"}.
-            </p>
-            <div className="mt-5 flex flex-wrap gap-3">
-              <button type="button" onClick={handleSpeak} disabled={isSpeaking || !pageText.trim()} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-[rgba(255,155,87,0.45)] bg-[rgba(255,155,87,0.1)] px-5 text-sm font-bold text-[#ffd2b3] transition hover:bg-[rgba(255,155,87,0.16)] disabled:border-[var(--line)] disabled:bg-[rgba(255,255,255,0.03)] disabled:text-[var(--faint)] disabled:opacity-70">
-                <span aria-hidden="true">{isSpeaking ? "…" : "▶"}</span>{isSpeaking ? "Making audio..." : "Play this page"}
-              </button>
-              <button type="button" onClick={handleTranslate} disabled={isTranslating || !pageText.trim()} className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-[var(--line)] bg-[rgba(255,255,255,0.04)] px-5 text-sm font-bold text-[#dce0eb] transition hover:border-[rgba(255,155,87,0.28)] disabled:text-[var(--faint)] disabled:opacity-70">
-                {isTranslating ? "Translating..." : `Translate to ${selectedLanguage.name}`}
-              </button>
-            </div>
-            {ttsError ? <p className="mt-4 rounded-xl border border-[rgba(255,138,138,0.28)] bg-[rgba(255,138,138,0.08)] px-4 py-3 text-sm leading-6 text-[#ffb8b8]" role="alert">{ttsError}</p> : null}
-            {translateError ? <p className="mt-4 rounded-xl border border-[rgba(255,138,138,0.28)] bg-[rgba(255,138,138,0.08)] px-4 py-3 text-sm leading-6 text-[#ffb8b8]" role="alert">{translateError}</p> : null}
-            <div className="mt-5 rounded-2xl border border-[var(--line)] bg-[rgba(8,13,31,0.35)] p-4">
-              <p className="mb-3 text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--faint)]">Audio</p>
-              <audio ref={audioRef} controls preload="none" src={audioUrl ?? undefined} className="w-full">Your browser does not support audio playback.</audio>
-            </div>
-            {translatedText ? (
-              <div className="mt-4 rounded-2xl border border-[var(--line)] bg-[rgba(8,13,31,0.35)] p-4">
-                <div className="mb-2 flex items-center justify-between gap-3">
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--faint)]">Translation</p>
-                  {translateEngine ? <span className="text-[11px] text-[var(--muted)]">via {translateEngine}</span> : null}
-                </div>
-                <p className="whitespace-pre-wrap text-[15px] leading-8 text-[#dce1ef]">{translatedText}</p>
-              </div>
-            ) : null}
-          </section>
-        </div>
-
-        <section className="mt-5 rounded-[24px] border border-[var(--line)] bg-[linear-gradient(160deg,rgba(23,34,72,0.72),rgba(14,22,49,0.72))] p-5 sm:p-6">
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <div>
-              <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-[var(--orange)]">Page text</p>
-              <h2 className="font-[family-name:var(--font-display)] text-xl font-semibold tracking-[-0.02em]">What Kitab read</h2>
-            </div>
-            <p className="text-sm text-[var(--faint)]">{pageText ? `${pageText.length} characters` : "Nothing yet"}</p>
-          </div>
-          <div className="mt-5 min-h-[160px] rounded-2xl border border-[var(--line)] bg-[rgba(8,13,31,0.38)] px-4 py-4 sm:px-5">
-            {pageText ? <p className="whitespace-pre-wrap text-[15px] leading-8 text-[#dce1ef]">{pageText}</p> : <p className="text-[15px] leading-8 text-[var(--faint)]">The text from your page will appear here after you snap and read it.</p>}
-          </div>
-        </section>
-
-        <section className="mt-5 rounded-[24px] border border-[var(--line)] bg-[linear-gradient(160deg,rgba(23,34,72,0.72),rgba(14,22,49,0.72))] p-5 sm:p-6">
-          <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-[var(--orange)]">Ask about this page</p>
-          <h2 className="font-[family-name:var(--font-display)] text-xl font-semibold tracking-[-0.02em]">What does a line mean?</h2>
-          <p className="mt-3 text-sm leading-7 text-[var(--muted)]">Ask a question. Prism checks the page first; Sarvam 105B answers only when the page covers it. Or hold <span className="text-[var(--text)]">Note</span> to save a spoken thought.</p>
-          <div className="mt-4 flex flex-col gap-3 sm:flex-row">
-            <input value={question} onChange={(e) => setQuestion(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void handleAsk(); }} placeholder="e.g. What does this paragraph mean?" className="min-h-12 flex-1 rounded-xl border border-[var(--line)] bg-[rgba(8,13,31,0.45)] px-4 text-sm text-[var(--text)] placeholder:text-[var(--faint)]" />
-            <button type="button" onClick={handleAsk} disabled={isAsking || !pageText.trim()} className="inline-flex min-h-12 items-center justify-center rounded-xl border border-[var(--orange)] bg-[var(--orange)] px-5 text-sm font-bold text-[#1f140d] transition hover:brightness-110 disabled:border-[var(--line)] disabled:bg-[rgba(255,255,255,0.04)] disabled:text-[var(--faint)] disabled:opacity-70">
-              {isAsking ? "Checking..." : "Ask"}
-            </button>
-            <button type="button" onPointerDown={startNote} onPointerUp={stopNote} onPointerLeave={() => { if (isRecording) stopNote(); }} disabled={isSavingNote} className={["inline-flex min-h-12 items-center justify-center rounded-xl border px-5 text-sm font-bold transition select-none", isRecording ? "border-[#ff8a8a] bg-[rgba(255,138,138,0.16)] text-[#ffb8b8]" : "border-[rgba(255,155,87,0.45)] bg-[rgba(255,155,87,0.1)] text-[#ffd2b3] hover:bg-[rgba(255,155,87,0.16)]", isSavingNote ? "opacity-70" : ""].join(" ")}>
-              {isSavingNote ? "Saving..." : isRecording ? "Recording… release" : "Hold to note"}
-            </button>
-          </div>
-          {askError ? <p className="mt-4 rounded-xl border border-[rgba(255,138,138,0.28)] bg-[rgba(255,138,138,0.08)] px-4 py-3 text-sm leading-6 text-[#ffb8b8]" role="alert">{askError}</p> : null}
-          {answer ? <div className="mt-4 rounded-2xl border border-[var(--line)] bg-[rgba(8,13,31,0.38)] px-4 py-4"><p className="whitespace-pre-wrap text-[15px] leading-8 text-[#dce1ef]">{answer}</p></div> : null}
-          {noteError ? <p className="mt-4 rounded-xl border border-[rgba(255,138,138,0.28)] bg-[rgba(255,138,138,0.08)] px-4 py-3 text-sm leading-6 text-[#ffb8b8]" role="alert">{noteError}</p> : null}
-          <div className="mt-6">
-            <div className="mb-3 flex items-center justify-between gap-3">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--faint)]">Notes on this device</p>
-              <p className="text-xs text-[var(--faint)]">{pageNotes.length ? `${pageNotes.length} saved` : "None yet"}</p>
-            </div>
-            <div className="space-y-3">
-              {pageNotes.length === 0 ? (
-                <p className="text-sm leading-7 text-[var(--faint)]">Hold “Note”, speak in Hinglish or {selectedLanguage.name}, and release. The cleaned text will appear here.</p>
-              ) : (
-                pageNotes.map((n) => (
-                  <div key={n.id} className="rounded-2xl border border-[var(--line)] bg-[rgba(8,13,31,0.38)] px-4 py-3">
-                    <div className="flex items-start justify-between gap-3">
-                      <p className="whitespace-pre-wrap text-[14px] leading-7 text-[#dce1ef]">{n.text}</p>
-                      <button type="button" onClick={() => deleteNote(n.id)} className="shrink-0 text-xs text-[var(--faint)] underline decoration-[rgba(168,175,197,0.3)] underline-offset-4 hover:text-[#ffb8b8]" aria-label="Delete note">Delete</button>
-                    </div>
-                    <p className="mt-2 text-[11px] text-[var(--faint)]">{new Date(n.createdAt).toLocaleString()} · {n.lang}</p>
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
-        </section>
-
-        <p className="mt-6 text-xs leading-6 text-[var(--faint)]">
-          Powered by Sarvam Document AI, Bulbul, Mayura, Sarvam-Translate, Prism, Sarvam 105B, and Dictate. The API key stays on the server.
+  function renderNote(n: Note) {
+    return (
+      <div key={n.id} id={n.id} className="jotting">
+        <p className="ink" lang={htmlLang(n.lang)} dir="auto">{n.text}</p>
+        <p className="jotting-meta">
+          {new Date(n.createdAt).toLocaleDateString(undefined, { day: "numeric", month: "short" })}
+          <button type="button" className="text-button" onClick={() => updateNotes((prev) => prev.filter((x) => x.id !== n.id))} aria-label={`Delete note: ${n.text.slice(0, 40)}`}>
+            Delete
+          </button>
         </p>
       </div>
-    </main>
+    );
+  }
+
+  function renderJottings(line: number | null) {
+    const inLine = (l: number | null | undefined) =>
+      line === null ? l == null || l >= passages.length : l === line;
+    const items = [
+      ...answers.filter((a) => inLine(a.line)).map((a) => (
+        <div key={a.id} id={a.id} className="jotting">
+          <p className="jotting-question">{a.question}</p>
+          {a.text === null
+            ? <p className="jotting-wait">Checking the page…</p>
+            : <p className={a.error ? "correction" : "ink"} dir="auto">{a.text}</p>}
+        </div>
+      )),
+      ...pageNotes.filter((n) => inLine(n.line)).map(renderNote),
+    ];
+    return items.length ? items : null;
+  }
+
+  const footJottings = stage === "ready" ? renderJottings(null) : null;
+  const playLabel = playback?.state === "playing" ? "Pause" : playback?.state === "paused" ? "Resume" : playback ? "Loading…" : selected !== null ? "Play from here" : "Play page";
+
+  return (
+    <div className={`shell ${stage === "ready" ? "has-dock" : ""}`} style={{ "--tint": languageColor(language) } as CSSProperties}>
+      <header className="masthead">
+        <Link href="/" className="wordmark" aria-label="Kitab home"><Mascot />Kitab</Link>
+        <div className="masthead-actions">
+          <button type="button" className="language-button" onClick={() => setPicking(true)} aria-label={`Language: ${lang.name}. Change`}>
+            <span lang={htmlLang(language)}>{lang.label}</span>
+          </button>
+          {stage === "ready" ? <PhotoButton className="masthead-link" onPick={(f) => void readPhoto(f, language)}>New page</PhotoButton> : null}
+        </div>
+      </header>
+
+      {stage === "empty" ? (
+        <main className="blank">
+          <PhotoButton className="capture" onPick={(f) => void readPhoto(f, language)}>
+            <span className="viewfinder" aria-hidden="true" />
+            <strong>Photograph a page</strong>
+            <span>Fill the frame with one page, in good light.</span>
+          </PhotoButton>
+          <div className="blank-copy">
+            <h1>Which page are you on?</h1>
+            <p>Kitab writes {lang.name} under every line{lang.tts ? " and reads it aloud" : ""}.</p>
+            <button type="button" className="button button-quiet" onClick={() => openText(SAMPLE_PAGE, "sample", language)}>Try a sample page</button>
+          </div>
+          {notes.length ? <section className="foot" aria-label="Your notes"><h2>Your notes</h2>{notes.map(renderNote)}</section> : null}
+        </main>
+      ) : null}
+
+      {photo && (stage === "reading" || stage === "failed") ? (
+        <main className="developing">
+          <div className={`photo ${stage === "reading" ? "is-reading" : ""}`}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={photo.url} alt="Your photo of the page" />
+          </div>
+          {stage === "reading" ? (
+            <div role="status">
+              <h1>Reading your page</h1>
+              <p>This usually takes a few seconds, and up to a minute for a full page.</p>
+            </div>
+          ) : (
+            <div role="alert">
+              <h1>This page didn’t come through</h1>
+              <p className="correction">{readError}</p>
+              <div className="actions">
+                <button type="button" className="button" onClick={() => void readPhoto(photo.file, language)}>Try again</button>
+                <PhotoButton className="text-button" onPick={(f) => void readPhoto(f, language)}>Use another photo</PhotoButton>
+              </div>
+            </div>
+          )}
+        </main>
+      ) : null}
+
+      {stage === "ready" ? (
+        <main className="sheet reading">
+          <h1 className="sr-only">Your page in {lang.name}</h1>
+          {passages.map((p, i) => {
+            const isSelected = selected === i;
+            return (
+              <div
+                key={i}
+                id={`line-${i}`}
+                className={["passage", p.startsParagraph && "starts-paragraph", p.isHeading && "is-heading", isSelected && "is-selected", playback?.line === i && "is-speaking"].filter(Boolean).join(" ")}
+              >
+                <div className="passage-main">
+                  <button type="button" className="passage-text" aria-expanded={isSelected} onClick={() => setSelected(isSelected ? null : i)}>
+                    <span className="print" dir="auto">{p.text}</span>
+                    {glosses[i]
+                      ? <span key={language} className="gloss ink" lang={htmlLang(language)} dir="auto">{glosses[i]}</span>
+                      : translating ? <span className="gloss-blank" aria-hidden="true" /> : null}
+                  </button>
+                  {isSelected ? (
+                    <div className="passage-actions">
+                      <button type="button" className="text-button" disabled={asking} onClick={() => void ask("What does this line mean?", i)}>What does this mean?</button>
+                    </div>
+                  ) : null}
+                </div>
+                <div className="margin">{renderJottings(i)}</div>
+              </div>
+            );
+          })}
+
+          {translateError ? (
+            <p className="correction page-error" role="alert">
+              Some lines weren’t translated. {translateError}{" "}
+              <button type="button" className="text-button" onClick={() => void translate(passages, language)}>Translate the rest</button>
+            </p>
+          ) : null}
+
+          {footJottings ? <section className="foot" aria-label="About the whole page"><h2>About the whole page</h2>{footJottings}</section> : null}
+
+          {photo ? (
+            <details className="original">
+              <summary>Compare with your photo</summary>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={photo.url} alt="Your photo of the page" />
+            </details>
+          ) : null}
+        </main>
+      ) : null}
+
+      {stage === "ready" ? (
+        <div className="dock">
+          {dockError ? <p className="correction" role="alert">{dockError}</p> : null}
+          {recorder === "idle" ? (
+            <div className="dock-row">
+              <button type="button" className="button" onClick={togglePlay}>{playLabel}</button>
+              <form onSubmit={onAskSubmit}>
+                <input
+                  value={question}
+                  onChange={(e) => setQuestion(e.target.value)}
+                  aria-label={selected === null ? "Ask about this page" : "Ask about this line"}
+                  placeholder={selected === null ? "Ask about this page" : "Ask about this line"}
+                  enterKeyHint="send"
+                />
+                <button type="submit" className="text-button" disabled={asking || !question.trim()}>Ask</button>
+              </form>
+              <button type="button" className="text-button dock-note" onClick={() => void startNote(selected)}>Record a note</button>
+            </div>
+          ) : (
+            <div className="dock-row is-recording">
+              <p role="status">{recorder === "recording" ? "Listening. Say your note." : "Writing it down…"}</p>
+              {recorder === "recording" ? <button type="button" className="button" onClick={stopNote}>Stop and save</button> : null}
+            </div>
+          )}
+        </div>
+      ) : null}
+
+      <audio ref={audioRef} onEnded={onAudioEnded} />
+      <LanguageDialog open={picking} value={language} onPick={changeLanguage} onClose={() => setPicking(false)} />
+    </div>
   );
 }

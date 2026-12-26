@@ -1,213 +1,135 @@
+"use client";
+
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useState, type CSSProperties } from "react";
+import { BOOK_LANGUAGES, OpenBook } from "@/components/OpenBook";
+import { Mascot, MascotHead } from "@/components/Mascot";
+import { PhotoButton } from "@/components/PhotoButton";
+import { sendToReader } from "@/lib/incoming-page";
+import { LANGUAGES, findLanguage, htmlLang, languageColor, saveLanguage } from "@/lib/languages";
 
-const STEPS = [
-  {
-    number: "01",
-    title: "Snap a page",
-    body: "Take a photo of a page from the physical book you are reading.",
-  },
-  {
-    number: "02",
-    title: "Pick a language",
-    body: "Choose the language you want to hear the page in.",
-  },
-  {
-    number: "03",
-    title: "Listen or ask",
-    body: "Hear it read aloud, then ask what a word or line means.",
-  },
-] as const;
-
-const LANGUAGES = [
-  "ગુજરાતી · Gujarati",
-  "हिन्दी · Hindi",
-  "தமிழ் · Tamil",
-  "বাংলা · Bengali",
-  "मराठी · Marathi",
-] as const;
-
-const SARVAM_PRODUCTS = [
-  { name: "Document AI", role: "reads the page" },
-  { name: "Mayura", role: "translates" },
-  { name: "Bulbul", role: "speaks" },
-  { name: "Saaras", role: "listens" },
-  { name: "Sarvam 105B", role: "answers" },
-] as const;
+const GITHUB_URL = "https://github.com/kckckc23/kitab";
+const TURN_EVERY_MS = 3400;
 
 export default function HomePage() {
+  const router = useRouter();
+  const [language, setLanguage] = useState(BOOK_LANGUAGES[0]);
+  const [turning, setTurning] = useState(true);
+
+  // Leafs through the languages once, then rests. Any choice stops it.
+  useEffect(() => {
+    if (!turning || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const timer = setTimeout(() => {
+      const next = (BOOK_LANGUAGES.indexOf(language) + 1) % BOOK_LANGUAGES.length;
+      setLanguage(BOOK_LANGUAGES[next]);
+      if (next === 0) setTurning(false);
+    }, TURN_EVERY_MS);
+    return () => clearTimeout(timer);
+  }, [language, turning]);
+
+  function pick(code: string) {
+    setTurning(false);
+    setLanguage(code);
+    saveLanguage(code);
+  }
+
+  const lang = findLanguage(language);
+
   return (
-    <main className="min-h-screen">
-      <div className="mx-auto flex w-full max-w-[1120px] flex-col px-5 pb-16 pt-8 sm:px-8 sm:pt-10">
-        <header className="flex items-center justify-between gap-4">
-          <Link
-            href="/"
-            className="font-[family-name:var(--font-display)] text-[1.35rem] font-extrabold tracking-[-0.04em]"
-            aria-label="Kitab home"
-          >
-            Kitab<span className="text-[var(--orange)]">.</span>
-          </Link>
-          <span className="inline-flex items-center gap-2 rounded-full border border-[rgba(255,155,87,0.28)] bg-[rgba(255,155,87,0.07)] px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#ffc093]">
-            <span
-              className="h-[7px] w-[7px] rounded-full bg-[var(--orange)]"
-              style={{ animation: "pulse-dot 2.8s ease-out infinite" }}
-              aria-hidden="true"
-            />
-            work in progress
-          </span>
+    <div className="home" style={{ "--tint": languageColor(language) } as CSSProperties}>
+      <div className="hero">
+        <header className="masthead">
+          <Link href="/" className="wordmark" aria-label="Kitab home"><Mascot />Kitab</Link>
+          <span className="wip"><span className="wip-dot" aria-hidden="true" />Work in progress</span>
+          <Link href="/read" className="masthead-link">Open the reader</Link>
         </header>
 
-        <section className="mx-auto flex max-w-[760px] flex-col items-center pb-16 pt-16 text-center sm:pb-20 sm:pt-24">
-          <p className="mb-5 text-[11px] font-semibold uppercase tracking-[0.18em] text-[var(--orange)]">
-            A reading companion
-          </p>
-          <h1 className="font-[family-name:var(--font-display)] text-[clamp(3.4rem,14vw,6.5rem)] font-extrabold leading-[0.92] tracking-[-0.07em] text-[var(--text)]">
-            Kitab<span className="text-[var(--orange)]">.</span>
-          </h1>
-          <p className="mt-7 max-w-[640px] text-[1.02rem] leading-8 text-[#c6ccdc] sm:text-[1.18rem]">
-            Reads a page of a physical book out loud in the language you choose
-            and answers questions about it.
-          </p>
-
-          <div className="mt-9 flex w-full flex-col gap-3 sm:w-auto sm:flex-row">
-            <a
-              href="https://github.com/TODO/kitab"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-[var(--orange)] bg-[var(--orange)] px-6 text-sm font-bold text-[#1f140d] transition hover:brightness-110"
-            >
-              GitHub
-              <span aria-hidden="true">↗</span>
-            </a>
-            <button
-              type="button"
-              disabled
-              aria-disabled="true"
-              title="Demo coming soon"
-              className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-[var(--line)] bg-[rgba(255,255,255,0.03)] px-6 text-sm font-bold text-[var(--muted)] opacity-60"
-            >
-              Demo
-              <span className="text-xs font-medium text-[var(--faint)]">
-                (soon)
-              </span>
-            </button>
-          </div>
-        </section>
-
-        <section aria-labelledby="how-it-works" className="py-4 sm:py-6">
-          <div className="mb-7">
-            <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-[var(--orange)]">
-              How it works
-            </p>
-            <h2
-              id="how-it-works"
-              className="font-[family-name:var(--font-display)] text-[clamp(1.7rem,5vw,2.6rem)] font-bold tracking-[-0.04em] text-[var(--text)]"
-            >
-              From page to voice.
-            </h2>
-          </div>
-          <div className="grid gap-4 md:grid-cols-3">
-            {STEPS.map((step) => (
-              <article
-                key={step.number}
-                className="rounded-[22px] border border-[var(--line)] bg-[linear-gradient(145deg,rgba(23,34,72,0.84),rgba(15,23,51,0.76))] p-6"
-              >
-                <div className="mb-8 inline-flex h-9 w-9 items-center justify-center rounded-[10px] border border-[rgba(255,155,87,0.35)] text-[13px] font-bold text-[var(--orange)]">
-                  {step.number}
-                </div>
-                <h3 className="font-[family-name:var(--font-display)] text-[1.15rem] font-semibold tracking-[-0.02em] text-[var(--text)]">
-                  {step.title}
-                </h3>
-                <p className="mt-2 text-[0.94rem] leading-7 text-[var(--muted)]">
-                  {step.body}
-                </p>
-              </article>
-            ))}
-          </div>
-        </section>
-
-        <section aria-labelledby="languages" className="py-14 sm:py-16">
-          <div className="mb-6">
-            <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-[var(--orange)]">
-              Language without limits
-            </p>
-            <h2
-              id="languages"
-              className="font-[family-name:var(--font-display)] text-[clamp(1.7rem,5vw,2.6rem)] font-bold tracking-[-0.04em] text-[var(--text)]"
-            >
-              Read in your language.
-            </h2>
-          </div>
-          <div className="flex flex-wrap gap-2.5" aria-label="Supported languages">
-            {LANGUAGES.map((language) => (
-              <span
-                key={language}
-                className="rounded-full border border-[var(--line)] bg-[rgba(255,255,255,0.03)] px-4 py-2.5 text-sm text-[#dce0eb]"
-              >
-                {language}
-              </span>
-            ))}
-            <span className="rounded-full border border-[rgba(255,155,87,0.28)] bg-[rgba(255,155,87,0.06)] px-4 py-2.5 text-sm text-[#ffc093]">
-              And more to come
-            </span>
-          </div>
-        </section>
-
-        <section
-          aria-labelledby="built-with-sarvam"
-          className="rounded-[26px] border border-[var(--line)] bg-[linear-gradient(160deg,rgba(23,34,72,0.72),rgba(12,19,44,0.72))] px-5 py-7 sm:px-7 sm:py-8"
-        >
-          <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-            <div>
-              <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-[var(--orange)]">
-                Built with Sarvam
-              </p>
-              <h2
-                id="built-with-sarvam"
-                className="font-[family-name:var(--font-display)] text-[1.6rem] font-bold tracking-[-0.03em] text-[var(--text)] sm:text-[2rem]"
-              >
-                Language tools, working together.
-              </h2>
+        <main className="hero-body">
+          <div className="hero-copy">
+            <h1>
+              Any book,<br />in <span key={language} className="hero-language" lang={htmlLang(language)}>{lang.label}</span>
+            </h1>
+            <p>Kitab reads a page of a physical book out loud in the language you choose, and answers questions about it.</p>
+            <div className="actions">
+              <PhotoButton onPick={(file) => { sendToReader(file); router.push("/read"); }}>
+                Photograph a page
+              </PhotoButton>
+              <a className="button button-quiet" href={GITHUB_URL} target="_blank" rel="noopener noreferrer">GitHub</a>
+              <button type="button" className="button button-quiet" disabled>Demo (soon)</button>
             </div>
-            <p className="max-w-[340px] text-sm leading-7 text-[var(--muted)]">
-              Each part of the reading flow is powered by a Sarvam product.
-            </p>
           </div>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-            {SARVAM_PRODUCTS.map((product) => (
-              <div
-                key={product.name}
-                className="rounded-2xl border border-[var(--line)] bg-[rgba(255,255,255,0.02)] px-4 py-4"
-              >
-                <p className="font-[family-name:var(--font-display)] text-[0.98rem] font-semibold tracking-[-0.01em] text-[var(--text)]">
-                  {product.name}
-                </p>
-                <p className="mt-1 text-[13px] leading-6 text-[var(--muted)]">
-                  {product.role}
-                </p>
-              </div>
-            ))}
+          <div className="hero-book">
+            <MascotHead className="peek" />
+            <OpenBook value={language} onPick={pick} />
           </div>
-        </section>
-
-        <footer className="mt-14 flex flex-col gap-4 border-t border-[var(--line)] pt-7 text-sm text-[var(--faint)] sm:flex-row sm:items-center sm:justify-between">
-          <p>
-            <span className="font-[family-name:var(--font-display)] font-semibold text-[var(--text)]">
-              Kitab
-            </span>
-            <span className="text-[var(--orange)]">.</span>{" "}
-            <span className="text-[var(--muted)]">
-              A work in progress for the Sarvam Year-End Hackathon 2026.
-            </span>
-          </p>
-          <Link
-            href="/read"
-            className="inline-flex items-center gap-2 self-start text-[var(--muted)] underline decoration-[rgba(168,175,197,0.35)] underline-offset-4 transition hover:text-[var(--orange)] hover:decoration-[var(--orange)]"
-          >
-            Open the reader
-            <span aria-hidden="true">→</span>
-          </Link>
-        </footer>
+        </main>
       </div>
-    </main>
+
+      <section className="steps" aria-labelledby="how-it-works">
+        <h2 id="how-it-works">From page to voice</h2>
+        <ol>
+          <li>
+            <div className="scene scene-snap" aria-hidden="true">
+              <div className="mini-page"><i /><i /><i /><i /><i /><i /></div>
+              <div className="viewfinder" />
+            </div>
+            <h3>1. Snap a page</h3>
+            <p>Take a photo of a page from the physical book you are reading.</p>
+          </li>
+          <li>
+            <div className="scene scene-pick" aria-hidden="true">
+              {BOOK_LANGUAGES.map((code) => (
+                <span key={code} lang={htmlLang(code)} style={{ background: languageColor(code) }}>{findLanguage(code).label}</span>
+              ))}
+            </div>
+            <h3>2. Pick a language</h3>
+            <p>Choose the language you want to hear the page in.</p>
+          </li>
+          <li>
+            <div className="scene scene-listen" aria-hidden="true">
+              <div className="wave">{[34, 62, 100, 72, 44, 86, 58, 28, 66, 40].map((h, i) => <i key={i} style={{ height: `${h}%` }} />)}</div>
+              <span className="bubble">What does this line mean?</span>
+            </div>
+            <h3>3. Listen or ask</h3>
+            <p>Hear it read aloud, then ask what a word or line means.</p>
+          </li>
+        </ol>
+      </section>
+
+      <section className="languages" aria-labelledby="languages">
+        <h2 id="languages">Read in your language</h2>
+        <ul>
+          {LANGUAGES.map((l) => (
+            <li key={l.code}>
+              <Link
+                href="/read"
+                title={l.name}
+                aria-label={`Read in ${l.name}`}
+                style={{ "--own": languageColor(l.code) } as CSSProperties}
+                className={l.tts ? "is-spoken" : undefined}
+                onClick={() => saveLanguage(l.code)}
+              >
+                <span lang={htmlLang(l.code)}>{l.label}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+        <p>Kitab writes in all 22. The five in colour can also be heard aloud, with more to come.</p>
+      </section>
+
+      <section className="sarvam" aria-labelledby="sarvam">
+        <h2 id="sarvam">Built with Sarvam</h2>
+        <p>
+          <b>Document AI</b> reads the page. <b>Mayura</b> translates. <b>Bulbul</b> speaks.{" "}
+          <b>Saaras</b> listens. <b>Sarvam 105B</b> answers.
+        </p>
+      </section>
+
+      <footer className="colophon">
+        <p>Kitab is a work in progress for the Sarvam Year-End Hackathon 2026.</p>
+        <Link href="/read">Open the reader</Link>
+      </footer>
+    </div>
   );
 }

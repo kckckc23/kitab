@@ -1,3 +1,5 @@
+![Kitab: any book, in your language](public/banner.png)
+
 # Kitab
 
 Snap a page of any book and hear it in your language.
@@ -12,11 +14,11 @@ Reading more books usually dies at the same place. The book is in English, the t
 
 1. Take a photo of a page.
 2. Document AI Parse turns the page into text, keeping the reading order.
-3. Mayura / Sarvam-Translate translates it into the chosen Indian language.
-4. Bulbul speaks it sentence by sentence in a natural voice.
-5. Hold the mic and ask what a line means. Saaras transcribes the question and Sarvam 105B answers from that page only.
+3. Mayura / Sarvam-Translate translates it into the chosen Indian language, a passage at a time, and the translation appears under each line.
+4. Bulbul speaks the translation passage by passage in a natural voice.
+5. Tap a line and ask what it means. Sarvam 105B answers from that page only.
 6. Prism checks whether the page can answer a question before the chat model runs.
-7. Dictate turns a quick spoken thought into a clean note saved to the page.
+7. Dictate turns a quick spoken thought into a clean note saved beside the line.
 
 ## Sarvam products used
 
