@@ -12,6 +12,7 @@ import { SAMPLE_PAGE, takeIncomingPage } from "@/lib/incoming-page";
 import { DEFAULT_LANGUAGE, LANGUAGES, canSpeak, chatLanguage, findLanguage, htmlLang, languageColor, loadLanguage, saveLanguage } from "@/lib/languages";
 import { loadNotes, saveNotes, type Note } from "@/lib/notes";
 import { toPassages, type Passage } from "@/lib/passages";
+import { preparePhoto } from "@/lib/photo";
 import { audioForm, canRecord, startRecording, type Recording } from "@/lib/recording";
 import { loadShelf, rememberPage } from "@/lib/shelf";
 import { loadVoiceClip } from "@/lib/voice-clip";
@@ -118,7 +119,7 @@ export default function ReadPage() {
     setStage("reading");
     try {
       const form = new FormData();
-      form.append("file", file);
+      form.append("file", await preparePhoto(file));
       const { text } = await post<{ text?: string }>("/api/parse", form, "This page could not be read. Check your connection and try again.");
       if (run !== pageRun.current) return;
       if (!text?.trim()) throw new Error("No text was found in this photo. Try again in better light, with the page filling the frame.");
@@ -390,7 +391,7 @@ export default function ReadPage() {
     const run = pageRun.current;
     try {
       if (!audio.size) throw new Error("Nothing was recorded. Try again.");
-      const { text } = await post<{ text: string }>("/api/listen", audioForm(audio, "question"), "Your question could not be heard. Try again.");
+      const { text } = await post<{ text: string }>("/api/listen", await audioForm(audio, "question"), "Your question could not be heard. Try again.");
       if (run === pageRun.current) void ask(text, line);
     } catch (e) {
       setDockError(messageOf(e, "Your question could not be heard. Try again."));
@@ -402,7 +403,7 @@ export default function ReadPage() {
   async function saveNote(audio: Blob, noteLang: string, notePage: string, line: number | null) {
     try {
       if (!audio.size) throw new Error("Nothing was recorded. Try again.");
-      const form = audioForm(audio, "note");
+      const form = await audioForm(audio, "note");
       form.append("languageCode", noteLang);
       const { text } = await post<{ text?: string }>("/api/note", form, "The note could not be saved. Try again.");
       if (!text?.trim()) throw new Error("No speech was heard. Try again, closer to the microphone.");

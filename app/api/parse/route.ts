@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 
 export const runtime = "nodejs";
-export const maxDuration = 60;
+export const maxDuration = 120; // polling below can take about 90 seconds
 
 const BASE = "https://api.sarvam.ai";
 const CREATE = `${BASE}/doc-ai/v1/job/parse`;

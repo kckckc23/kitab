@@ -27,7 +27,9 @@ function errorText(payload: unknown): string | null {
 export async function upstreamError(res: Response, fallback: string): Promise<ApiError> {
   if (res.status === 402) return new ApiError("Kitab has run out of Sarvam credits.", 402);
   if (res.status === 429) return new ApiError("Kitab is busy right now. Wait a minute, then try again.", 429);
-  return new ApiError(errorText(await res.json().catch(() => null)) ?? fallback, res.status);
+  const reason = errorText(await res.json().catch(() => null));
+  console.error(`Sarvam replied ${res.status}: ${reason ?? "no reason given"}`); // shows up in the Vercel logs
+  return new ApiError(reason ?? fallback, res.status);
 }
 
 /** POSTs JSON or a form to a Sarvam model API and returns the parsed reply. */

@@ -4,6 +4,8 @@ export const messageOf = (e: unknown, fallback: string) => (e instanceof Error &
 
 async function failure(res: Response, fallback: string): Promise<Error> {
   const payload = (await res.json().catch(() => null)) as { error?: unknown } | null;
+  if (!payload && res.status === 413) return new Error("That was too big to send. Try a smaller photo or a shorter recording.");
+  if (!payload && res.status === 504) return new Error("That took too long. Try again.");
   return new Error(typeof payload?.error === "string" && payload.error.trim() ? payload.error : fallback);
 }
 
