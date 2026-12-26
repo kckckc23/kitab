@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type CSSProperties, type FormEvent } from "react";
+import { LocalePicker } from "@/components/LocalePicker";
+import { useLocale } from "@/components/LocaleProvider";
 import { Mascot } from "@/components/Mascot";
 import { messageOf, post } from "@/lib/api";
 import { sendToReader } from "@/lib/incoming-page";
@@ -14,6 +16,7 @@ const WEEK = 7 * 24 * 60 * 60 * 1000;
 
 export default function ShelfPageView() {
   const router = useRouter();
+  const { locale, t, tError } = useLocale();
   const [pages, setPages] = useState<ShelfPage[] | null>(null);
   const [language, setLanguage] = useState(DEFAULT_LANGUAGE);
   const [showAnswer, setShowAnswer] = useState(false);
@@ -60,7 +63,7 @@ export default function ShelfPageView() {
       const { vector } = await post<{ vector: number[] }>("/api/embed", { text: query, kind: "query" }, "The search could not run. Try again.");
       setFound(rankPages(all, vector).slice(0, 3).map((p) => p.key));
     } catch (err) {
-      setError(messageOf(err, "The search could not run. Try again."));
+      setError(tError(messageOf(err, "The search could not run. Try again.")));
     } finally {
       setSearching(false);
     }
@@ -78,7 +81,7 @@ export default function ShelfPageView() {
       }, "The recap could not be written. Try again.");
       setRecap(reply.recap);
     } catch (err) {
-      setError(messageOf(err, "The recap could not be written. Try again."));
+      setError(tError(messageOf(err, "The recap could not be written. Try again.")));
     } finally {
       setRecapping(false);
     }
@@ -87,35 +90,38 @@ export default function ShelfPageView() {
   return (
     <div className="shell" style={{ "--tint": languageColor(language) } as CSSProperties}>
       <header className="masthead">
-        <Link href="/" className="wordmark" aria-label="Kitab home"><Mascot />Kitab</Link>
-        <div className="masthead-actions"><Link href="/read" className="masthead-link">Read a page</Link></div>
+        <Link href="/" className="wordmark" aria-label={t("Kitab home")}><Mascot />Kitab</Link>
+        <div className="masthead-actions">
+          <LocalePicker />
+          <Link href="/read" className="masthead-link">{t("Read a page")}</Link>
+        </div>
       </header>
 
       <main className="shelf">
-        <h1>Your shelf</h1>
+        <h1>{t("Your shelf")}</h1>
 
         {pages && !all.length ? (
           <>
-            <p className="shelf-empty">Pages you remember are kept here, on this device. Read one, then choose “Remember this page”.</p>
-            <Link href="/read" className="button">Read a page</Link>
+            <p className="shelf-empty">{t("Pages you remember are kept here, on this device. Read one, then choose “Remember this page”.")}</p>
+            <Link href="/read" className="button">{t("Read a page")}</Link>
           </>
         ) : null}
 
         {current ? (
-          <section className="recall" aria-label="Do you remember?">
-            <p className="recall-count">{due.length === 1 ? "1 question today" : `${due.length} questions today`}</p>
+          <section className="recall" aria-label={t("Your shelf")}>
+            <p className="recall-count">{due.length === 1 ? t("1 question today") : t("{count} questions today", { count: due.length })}</p>
             <p className="recall-question" dir="auto">{current.card.question}</p>
             {showAnswer ? (
               <>
                 <p className="recall-answer" dir="auto" role="status">{current.card.answer}</p>
                 <div className="actions">
-                  <button type="button" className="button" onClick={() => answer(true)}>I remembered</button>
-                  <button type="button" className="button button-quiet" onClick={() => answer(false)}>Ask me again tomorrow</button>
+                  <button type="button" className="button" onClick={() => answer(true)}>{t("I remembered")}</button>
+                  <button type="button" className="button button-quiet" onClick={() => answer(false)}>{t("Ask me again tomorrow")}</button>
                 </div>
               </>
-            ) : <button type="button" className="button" onClick={() => setShowAnswer(true)}>Show the answer</button>}
+            ) : <button type="button" className="button" onClick={() => setShowAnswer(true)}>{t("Show the answer")}</button>}
           </section>
-        ) : all.length ? <p className="shelf-empty">Nothing to answer today. Kitab will ask again when it’s time.</p> : null}
+        ) : all.length ? <p className="shelf-empty">{t("Nothing to answer today. Kitab will ask again when it’s time.")}</p> : null}
 
         {all.length ? (
           <>
@@ -124,27 +130,27 @@ export default function ShelfPageView() {
                 <input
                   value={query}
                   onChange={(e) => { setQuery(e.target.value); if (!e.target.value) setFound(null); }}
-                  aria-label="Find a page by what it was about"
-                  placeholder="Find a page by what it was about"
+                  aria-label={t("Find a page by what it was about")}
+                  placeholder={t("Find a page by what it was about")}
                   enterKeyHint="search"
                 />
-                <button type="submit" className="text-button" disabled={searching}>{searching ? "Looking…" : "Find"}</button>
+                <button type="submit" className="text-button" disabled={searching}>{searching ? t("Looking…") : t("Find")}</button>
               </form>
               {canRecap && thisWeek.length ? (
-                <button type="button" className="button" disabled={recapping} onClick={() => void writeRecap()}>{recapping ? "Writing your recap…" : "Recap my week"}</button>
+                <button type="button" className="button" disabled={recapping} onClick={() => void writeRecap()}>{recapping ? t("Writing your recap…") : t("Recap my week")}</button>
               ) : null}
             </div>
             {error ? <p className="correction" role="alert">{error}</p> : null}
             {recap ? <p className="recap ink" dir="auto" role="status">{recap}</p> : null}
-            {found ? <p>Closest matches first. <button type="button" className="text-button" onClick={() => { setFound(null); setQuery(""); }}>Show all pages</button></p> : null}
+            {found ? <p>{t("Closest matches first.")} <button type="button" className="text-button" onClick={() => { setFound(null); setQuery(""); }}>{t("Show all pages")}</button></p> : null}
             <ul className="shelf-pages">
               {shown.map((p) => (
                 <li key={p.key} style={{ "--own": languageColor(p.lang) } as CSSProperties}>
                   <p className="print" dir="auto">{p.text.replace(/^#+\s*/gm, "").replace(/\*\*/g, "")}</p>
                   <footer>
-                    <span>{new Date(p.savedAt).toLocaleDateString(undefined, { day: "numeric", month: "short" })}</span>
-                    <button type="button" className="text-button" onClick={() => { sendToReader({ key: p.key, text: p.text }); router.push("/read"); }}>Open</button>
-                    <button type="button" className="text-button" onClick={() => update(all.filter((x) => x.key !== p.key))}>Remove</button>
+                    <span>{new Date(p.savedAt).toLocaleDateString(locale, { day: "numeric", month: "short" })}</span>
+                    <button type="button" className="text-button" onClick={() => { sendToReader({ key: p.key, text: p.text }); router.push("/read"); }}>{t("Open")}</button>
+                    <button type="button" className="text-button" onClick={() => update(all.filter((x) => x.key !== p.key))}>{t("Remove")}</button>
                   </footer>
                 </li>
               ))}

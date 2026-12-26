@@ -1,9 +1,12 @@
+import { useLocale } from "@/components/LocaleProvider";
 import { LANGUAGES, htmlLang, type Lang } from "@/lib/languages";
 
 type Props = { value: string; onPick: (code: string) => void };
 
 /** Every language in its own script, grouped by whether Kitab can read it aloud. */
 export function LanguageGrid({ value, onPick }: Props) {
+  const { t } = useLocale();
+
   function group(title: string, languages: Lang[]) {
     return (
       <section>
@@ -22,8 +25,8 @@ export function LanguageGrid({ value, onPick }: Props) {
 
   return (
     <>
-      {group("Read and listen", LANGUAGES.filter((l) => l.tts))}
-      {group("Read only, no audio yet", LANGUAGES.filter((l) => !l.tts))}
+      {group(t("Read and listen"), LANGUAGES.filter((l) => l.tts))}
+      {group(t("Read only, no audio yet"), LANGUAGES.filter((l) => !l.tts))}
     </>
   );
 }
