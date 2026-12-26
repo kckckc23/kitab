@@ -13,11 +13,11 @@ export const LANGUAGES: Lang[] = [
   { code: "ta-IN", label: "தமிழ்", name: "Tamil", tts: true },
   { code: "mr-IN", label: "मराठी", name: "Marathi", tts: true },
   { code: "gu-IN", label: "ગુજરાતી", name: "Gujarati", tts: true },
-  { code: "te-IN", label: "తెలుగు", name: "Telugu", tts: false },
-  { code: "kn-IN", label: "ಕನ್ನಡ", name: "Kannada", tts: false },
-  { code: "ml-IN", label: "മലയാളം", name: "Malayalam", tts: false },
-  { code: "pa-IN", label: "ਪੰਜਾਬੀ", name: "Punjabi", tts: false },
-  { code: "od-IN", label: "ଓଡ଼ିଆ", name: "Odia", tts: false },
+  { code: "te-IN", label: "తెలుగు", name: "Telugu", tts: true },
+  { code: "kn-IN", label: "ಕನ್ನಡ", name: "Kannada", tts: true },
+  { code: "ml-IN", label: "മലയാളം", name: "Malayalam", tts: true },
+  { code: "pa-IN", label: "ਪੰਜਾਬੀ", name: "Punjabi", tts: true },
+  { code: "od-IN", label: "ଓଡ଼ିଆ", name: "Odia", tts: true },
   { code: "ur-IN", label: "اردو", name: "Urdu", tts: false },
   { code: "as-IN", label: "অসমীয়া", name: "Assamese", tts: false },
   { code: "ne-IN", label: "नेपाली", name: "Nepali", tts: false },
@@ -37,6 +37,16 @@ const COLORS = ["#ffb938", "#ff9db8", "#6fddb4", "#bba6ff", "#86c9ff"];
 
 export function languageColor(code: string): string {
   return COLORS[Math.max(0, LANGUAGES.findIndex((l) => l.code === code)) % COLORS.length];
+}
+
+/** The chat models write the spoken languages well. For the rest, ask for English and translate. */
+export function chatLanguage(lang: Lang): string {
+  return lang.tts ? lang.name : "English";
+}
+
+/** A recorded voice can also read Assamese, which Kitab's own voices cannot. */
+export function canSpeak(lang: Lang, usingRecordedVoice: boolean): boolean {
+  return lang.tts || (usingRecordedVoice && lang.code === "as-IN");
 }
 
 export const DEFAULT_LANGUAGE = "hi-IN";
