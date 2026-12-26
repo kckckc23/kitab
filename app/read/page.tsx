@@ -607,7 +607,6 @@ export default function ReadPage() {
               {remembering === "yes"
                 ? <Link href="/shelf" className="button">Go to your shelf</Link>
                 : <button type="button" className="button" disabled={remembering === "saving"} onClick={() => void remember()}>{remembering === "saving" ? "Saving…" : "Remember this page"}</button>}
-              {talkAgent ? <button type="button" className="button button-quiet" onClick={() => { stopAudio(); setTalking(true); }}>Talk about this page</button> : null}
             </div>
             {rememberError ? <p className="correction" role="alert">{rememberError}</p> : null}
           </section>
@@ -624,6 +623,15 @@ export default function ReadPage() {
 
       {stage === "ready" ? (
         <div className="dock">
+          {talkAgent && recorder.state === "idle" ? (
+            <button type="button" className="talk-button" onClick={() => { stopAudio(); setTalking(true); }}>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="9" y="2.5" width="6" height="11.5" rx="3" fill="currentColor" />
+                <path d="M5 11a7 7 0 0 0 14 0M12 18v3.500M8.500 21.500h7" fill="none" stroke="currentColor" strokeWidth="2.200" strokeLinecap="round" />
+              </svg>
+              <span className="talk-label">Talk about this page</span>
+            </button>
+          ) : null}
           {dockError ? <p className="correction" role="alert">{dockError}</p> : null}
           {recorder.state === "idle" ? (
             <div className="dock-row">

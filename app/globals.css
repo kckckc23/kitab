@@ -314,6 +314,13 @@ h1, h2, .wordmark { font-weight: 800; font-stretch: 125%; letter-spacing: -0.035
 /* Dock */
 
 .dock { position: fixed; inset: auto max(var(--edge), calc((100vw - 74rem) / 2)) calc(1rem + env(safe-area-inset-bottom)); z-index: 10; padding: 0.7rem; border-radius: 18px; background: var(--night); color: #fff; box-shadow: 0 1rem 2.5rem -0.5rem rgb(36 18 47 / 0.5); }
+.talk-button { position: absolute; right: 0; bottom: calc(100% + 0.9rem); display: grid; place-items: center; width: 3.9rem; height: 3.9rem; border: 4px solid var(--night); border-radius: 50%; background: var(--ink); color: #fff; box-shadow: 0 0.6rem 1.5rem -0.3rem rgb(36 18 47 / 0.5); transition: background 150ms; }
+.talk-button:hover { background: var(--night); }
+.talk-button svg { width: 1.7rem; }
+.dock .talk-button:focus-visible { outline-color: var(--ink); border-radius: 50%; }
+/* Always in the page for screen readers; only shown on hover or keyboard focus. */
+.talk-label { position: absolute; right: calc(100% + 0.9rem); padding: 0.55rem 0.95rem 0.4rem; border-radius: 10px; background: var(--night); font-weight: 650; white-space: nowrap; opacity: 0; translate: 0.4rem 0; pointer-events: none; transition: opacity 150ms, translate 150ms; }
+.talk-button:is(:hover, :focus-visible) .talk-label { opacity: 1; translate: 0 0; }
 .dock .correction { padding: 0.2rem 0.6rem 0.7rem; color: #ffc2cd; font-weight: 550; }
 .dock-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
 .dock .button { min-width: 9.5rem; background: var(--tint); color: var(--night); }
