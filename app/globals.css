@@ -41,6 +41,10 @@ button:not(:disabled), label, summary { cursor: pointer; }
 
 h1, h2, .wordmark { font-weight: 800; font-stretch: 125%; letter-spacing: -0.035em; line-height: 0.98; text-wrap: balance; }
 [lang]:not([lang|="en"]) { letter-spacing: 0; }
+/* Indian scripts have marks above and below the line, and longer words than English. */
+:root:not([lang|="en"]) :is(h1, h2) { font-stretch: 100%; letter-spacing: 0; line-height: 1.2; overflow-wrap: break-word; }
+:root:not([lang|="en"]) :is(.button, .text-button) { white-space: normal; line-height: 1.25; }
+:root:not([lang|="en"]) .hero h1 { font-size: clamp(2.6rem, 5.2vw, 5.6rem); }
 /* Urdu and Kashmiri are read in Nastaliq, which slopes and needs tall lines. Sindhi uses Naskh. */
 :is([lang|="ur"], .gloss[lang|="ks"]) { font-family: var(--noto-nastaliq), var(--font-ink); line-height: 2.1; }
 
@@ -99,6 +103,19 @@ h1, h2, .wordmark { font-weight: 800; font-stretch: 125%; letter-spacing: -0.035
 .wip { display: inline-flex; align-items: center; gap: 0.5rem; padding: 0.35rem 0.8rem 0.25rem; border-radius: 99px; background: var(--night); color: #fff; font-size: 0.95rem; font-weight: 600; line-height: 1.3; white-space: nowrap; }
 .wip-dot { width: 0.5rem; height: 0.5rem; margin-top: -0.1rem; border-radius: 50%; background: var(--tint); }
 
+.locale-picker { position: relative; }
+.locale-toggle { display: flex; align-items: center; gap: 0.45rem; min-height: 2.75rem; font-weight: 650; }
+.locale-toggle svg { flex: none; width: 1.4rem; }
+.locale-toggle .locale-chevron { width: 0.8rem; transition: rotate 150ms; }
+.locale-toggle[aria-expanded="true"] .locale-chevron { rotate: 180deg; }
+.locale-current { padding-top: 0.15rem; }
+.locale-menu { position: absolute; top: calc(100% + 0.5rem); right: 0; z-index: 20; display: grid; grid-template-columns: 1fr 1fr; gap: 0.25rem; width: 20rem; max-width: calc(100vw - 2 * var(--edge)); padding: 0.6rem; border: 4px solid var(--night); border-radius: 14px; background: var(--sheet); box-shadow: 0 1.2rem 2.5rem -0.6rem rgb(36 18 47 / 0.5); animation: locale-open 160ms ease-out; }
+.locale-menu button { min-height: 2.9rem; padding: 0.4rem 0.8rem 0.25rem; border-radius: 8px; color: var(--night); font-size: 1.2rem; font-weight: 600; line-height: 1.4; text-align: start; }
+.locale-menu button:first-child { grid-column: 1 / -1; }
+.locale-menu button:hover { background: var(--ink-wash); }
+.locale-menu button[aria-pressed="true"] { background: var(--ink); color: #fff; }
+@keyframes locale-open { from { opacity: 0; translate: 0 -0.4rem; } }
+
 /* Hero */
 
 .hero { padding: 0 var(--edge); background: var(--tint); transition: background 800ms; overflow: hidden; }
@@ -111,6 +128,7 @@ h1, h2, .wordmark { font-weight: 800; font-stretch: 125%; letter-spacing: -0.035
   padding: 1.5rem 0 5rem;
 }
 .hero h1 { font-size: clamp(3.1rem, 6.7vw, 7.2rem); }
+.hero-line { display: block; }
 .hero-language { display: inline-block; line-height: 1.25; white-space: nowrap; animation: rise 600ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 @keyframes rise { from { transform: translateY(0.25em); opacity: 0; } }
 .hero-copy > p { max-width: 31rem; margin: 0.8rem 0 2rem; font-size: 1.3rem; font-weight: 500; }
@@ -282,9 +300,9 @@ h1, h2, .wordmark { font-weight: 800; font-stretch: 125%; letter-spacing: -0.035
 .recall .button-quiet:hover { color: var(--night); }
 .recall :focus-visible { outline-color: #fff; }
 .shelf-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem; margin: 2.5rem 0 1rem; }
-.shelf-search { display: flex; flex: 1 1 18rem; align-items: center; min-height: 3.25rem; padding: 0 1.1rem; border-radius: 12px; background: var(--sheet); }
+.shelf-search { display: flex; gap: 0.75rem; min-width: 0; flex: 1 1 18rem; align-items: center; min-height: 3.25rem; padding: 0 1.1rem; border-radius: 12px; background: var(--sheet); }
 .shelf-search:focus-within { outline: 3px solid var(--ink); }
-.shelf-search input { flex: 1; min-width: 0; min-height: 3.25rem; padding-top: 0.15rem; outline: none; }
+.shelf-search input { flex: 1; min-width: 0; text-overflow: ellipsis; min-height: 3.25rem; padding-top: 0.15rem; outline: none; }
 .shelf-search input::placeholder { color: var(--night-soft); opacity: 1; }
 .shelf > .correction { color: #8a0b20; }
 .recap { margin: 1rem 0 2rem; padding: 1.5rem; border-radius: 10px; background: var(--sheet); white-space: pre-wrap; font-size: 1.2rem; font-weight: 500; }
@@ -314,6 +332,13 @@ h1, h2, .wordmark { font-weight: 800; font-stretch: 125%; letter-spacing: -0.035
 /* Dock */
 
 .dock { position: fixed; inset: auto max(var(--edge), calc((100vw - 74rem) / 2)) calc(1rem + env(safe-area-inset-bottom)); z-index: 10; padding: 0.7rem; border-radius: 18px; background: var(--night); color: #fff; box-shadow: 0 1rem 2.5rem -0.5rem rgb(36 18 47 / 0.5); }
+.talk-button { position: absolute; right: 0; bottom: calc(100% + 0.9rem); display: grid; place-items: center; width: 3.9rem; height: 3.9rem; border: 4px solid var(--night); border-radius: 50%; background: var(--ink); color: #fff; box-shadow: 0 0.6rem 1.5rem -0.3rem rgb(36 18 47 / 0.5); transition: background 150ms; }
+.talk-button:hover { background: var(--night); }
+.talk-button svg { width: 1.7rem; }
+.dock .talk-button:focus-visible { outline-color: var(--ink); border-radius: 50%; }
+/* Always in the page for screen readers; only shown on hover or keyboard focus. */
+.talk-label { position: absolute; right: calc(100% + 0.9rem); padding: 0.55rem 0.95rem 0.4rem; border-radius: 10px; background: var(--night); font-weight: 650; white-space: nowrap; opacity: 0; translate: 0.4rem 0; pointer-events: none; transition: opacity 150ms, translate 150ms; }
+.talk-button:is(:hover, :focus-visible) .talk-label { opacity: 1; translate: 0 0; }
 .dock .correction { padding: 0.2rem 0.6rem 0.7rem; color: #ffc2cd; font-weight: 550; }
 .dock-row { display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem; }
 .dock .button { min-width: 9.5rem; background: var(--tint); color: var(--night); }
@@ -321,11 +346,19 @@ h1, h2, .wordmark { font-weight: 800; font-stretch: 125%; letter-spacing: -0.035
 .dock .dock-note { min-height: 3.25rem; padding: 0 1rem; color: #fff; text-decoration: none; }
 .dock .dock-note:hover { text-decoration: underline; }
 .dock-row.is-recording { justify-content: space-between; padding-left: 0.6rem; font-weight: 650; }
-.dock form { display: flex; flex: 1 1 16rem; align-items: center; min-height: 3.25rem; padding: 0 1.1rem; border-radius: 12px; background: var(--sheet); }
+.dock form { gap: 0.75rem; min-width: 0; display: flex; flex: 1 1 16rem; align-items: center; min-height: 3.25rem; padding: 0 1.1rem; border-radius: 12px; background: var(--sheet); }
 .dock form:focus-within { outline: 3px solid var(--tint); }
-.dock input { flex: 1; min-width: 0; min-height: 3.25rem; padding-top: 0.15rem; color: var(--night); outline: none; }
+.dock input { flex: 1; text-overflow: ellipsis; min-width: 0; min-height: 3.25rem; padding-top: 0.15rem; color: var(--night); outline: none; }
 .dock input::placeholder { color: var(--night-soft); opacity: 1; }
 .dock :focus-visible:not(input) { outline-color: #fff; }
+
+/* Choosing a language for a new photo */
+
+.choosing { align-items: start; }
+.choosing h1 { font-size: clamp(2.2rem, 4vw, 3.8rem); }
+.choosing h1 + p { margin-bottom: 1.1rem; }
+.language-choice { margin-bottom: 0.75rem; padding: 0.1rem 1.75rem 1.25rem; border-radius: 10px; background: var(--sheet); box-shadow: 0 0 0 7px var(--night); }
+.language-choice section:first-child h3 { margin-top: 1rem; }
 
 /* Language dialog */
 
@@ -341,7 +374,7 @@ h1, h2, .wordmark { font-weight: 800; font-stretch: 125%; letter-spacing: -0.035
 .language-body { padding: clamp(1.25rem, 4vw, 2.25rem); }
 .language-body header { display: flex; align-items: start; justify-content: space-between; gap: 1rem; }
 .language-body h2 { font-size: 2rem; line-height: 1.05; }
-.language-body h3 { margin-top: 1.5rem; color: var(--night-soft); }
+:is(.language-body, .language-choice) h3 { margin-top: 1.5rem; color: var(--night-soft); }
 .language-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.25rem, 1fr)); gap: 0.25rem; margin: 0.4rem -0.75rem 0; }
 .language-grid button { display: flex; flex-direction: column; justify-content: end; padding: 0.6rem 0.75rem 0.45rem; border-radius: 8px; text-align: start; }
 .language-grid button:hover { background: #f8f7fe; }
@@ -366,11 +399,28 @@ h1, h2, .wordmark { font-weight: 800; font-stretch: 125%; letter-spacing: -0.035
   .blank-copy { order: -1; }
   .capture { min-height: 22rem; }
   .photo img { max-height: 46vh; }
+  .choosing { gap: 1.75rem; }
+  .choosing .photo img { max-height: 22vh; min-height: 5rem; }
 }
 
 @media (max-width: 40rem) {
-  .masthead { gap: 0.75rem; }
-  .home .masthead-actions, .shelf-link { display: none; }
+  .masthead { gap: 0.6rem; }
+  .masthead-actions { gap: 0.9rem; }
+  .wordmark { gap: 0.4rem; font-size: 1.4rem; }
+  .wordmark svg { width: 2.9rem; }
+  .wip { padding-inline: 0.65rem; font-size: 0.85rem; }
+  .shell .wordmark { font-size: 0; }
+  .shell .wordmark svg { width: 3.4rem; }
+  /* The menu lines up with the header, not with the globe. */
+  .masthead { position: relative; }
+  .locale-picker { position: static; }
+  .locale-toggle { justify-content: center; width: 2.75rem; }
+  .locale-toggle svg { width: 1.7rem; }
+  .locale-toggle :is(.locale-current, .locale-chevron) { display: none; }
+  .locale-menu { top: calc(100% - 0.5rem); }
+  :root:not([lang|="en"]) .hero h1 { font-size: clamp(2.3rem, 10.5vw, 4.5rem); }
+  .home .masthead-link, .shelf-link { display: none; }
+  .home .masthead-actions { margin-left: 0; }
   .wip { margin-left: auto; }
   .page { padding: 0 7%; font-size: 6cqw; }
   .page-right[lang|="ta"] { font-size: 4.8cqw; }
@@ -379,6 +429,20 @@ h1, h2, .wordmark { font-weight: 800; font-stretch: 125%; letter-spacing: -0.035
   .shell.has-dock { padding-bottom: 12.5rem; }
   .dock form { order: -1; flex-basis: 100%; }
   .dock-row { justify-content: space-between; }
+  .dock-row > .button, .dock-row > .dock-note { flex: 1 1 0; min-width: 0; padding-inline: 0.6rem; font-size: 0.95rem; }
+}
+
+/* Narrow phones: let long header labels wrap, so the website language button always fits. */
+@media (max-width: 26rem) {
+  .masthead-actions, .wip { min-width: 0; }
+  .wip, .masthead-link { white-space: normal; line-height: 1.15; }
+  .masthead-link { text-align: right; }
+  .masthead > .wordmark, .locale-picker, .language-button { flex: none; }
+  :root:not([lang|="en"]) .home .wordmark { font-size: 0; }
+}
+
+@media (max-width: 22rem) {
+  .home .wordmark { font-size: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {

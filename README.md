@@ -23,6 +23,8 @@ Reading more books usually dies at the same place. The book is in English, the t
 9. Find any page on your shelf by what it was about, not the exact words.
 10. Record a short clip and hear pages in your own voice, or that of someone who has agreed.
 
+The website itself is available in English and ten Indian languages: Hindi, Bengali, Tamil, Marathi, Gujarati, Telugu, Kannada, Malayalam, Punjabi and Odia. It follows the browser’s language at first, and the globe in the header changes it. To add a language, translate the messages in `lib/i18n/messages.ts` and list it in `lib/i18n/index.ts`.
+
 ## Sarvam products used
 
 - **Document AI (Parse)** - page photo to text

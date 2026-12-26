@@ -15,6 +15,7 @@ export function takeIncomingPage(): IncomingPage | null {
 }
 
 // Rabindranath Tagore, Gitanjali 35 (his own English version, 1912). Public domain.
+export const SAMPLE_KEY = "sample";
 export const SAMPLE_PAGE = `Where the mind is without fear and the head is held high; where knowledge is free; where the world has not been broken up into fragments by narrow domestic walls;
 
 Where words come out from the depth of truth; where tireless striving stretches its arms towards perfection;

@@ -3,13 +3,16 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { LanguageDialog } from "@/components/LanguageDialog";
+import { LanguageGrid } from "@/components/LanguageGrid";
+import { LocalePicker } from "@/components/LocalePicker";
+import { useLocale } from "@/components/LocaleProvider";
 import { Mascot } from "@/components/Mascot";
 import { PhotoButton } from "@/components/PhotoButton";
 import { TalkDialog, type TalkAgent } from "@/components/TalkDialog";
 import { VoicePicker } from "@/components/VoicePicker";
 import { messageOf, post, postForAudio } from "@/lib/api";
-import { SAMPLE_PAGE, takeIncomingPage } from "@/lib/incoming-page";
-import { DEFAULT_LANGUAGE, LANGUAGES, canSpeak, chatLanguage, findLanguage, htmlLang, languageColor, loadLanguage, saveLanguage } from "@/lib/languages";
+import { SAMPLE_KEY, SAMPLE_PAGE, takeIncomingPage } from "@/lib/incoming-page";
+import { DEFAULT_LANGUAGE, canSpeak, chatLanguage, findLanguage, htmlLang, languageColor, loadLanguage, saveLanguage } from "@/lib/languages";
 import { loadNotes, saveNotes, type Note } from "@/lib/notes";
 import { toPassages, type Passage } from "@/lib/passages";
 import { preparePhoto } from "@/lib/photo";
@@ -18,7 +21,7 @@ import { loadShelf, rememberPage } from "@/lib/shelf";
 import { loadVoiceClip } from "@/lib/voice-clip";
 
 type Answer = { id: string; line: number | null; question: string; text: string | null; error?: boolean };
-type Stage = "empty" | "reading" | "failed" | "ready";
+type Stage = "empty" | "language" | "reading" | "failed" | "ready";
 type Recorder = { state: "idle" } | { state: "recording" | "saving"; purpose: "note" | "question" };
 type Remembering = "no" | "saving" | "yes";
 type Playback = { line: number; state: "loading" | "playing" | "paused" };
@@ -29,6 +32,7 @@ const SILENCE = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+A
 const newId = () => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
 export default function ReadPage() {
+  const { locale, t, tError, nameOf } = useLocale();
   const [stage, setStage] = useState<Stage>("empty");
   const [photo, setPhoto] = useState<{ file: File; url: string } | null>(null);
   const [readError, setReadError] = useState("");
@@ -39,6 +43,8 @@ export default function ReadPage() {
   const [language, setLanguage] = useState(DEFAULT_LANGUAGE);
   const [picking, setPicking] = useState(false);
   const [glosses, setGlosses] = useState<Record<number, string>>({});
+  // The sample page is translated only when the reader asks, so looking at it costs nothing.
+  const [untranslated, setUntranslated] = useState(false);
   const [translating, setTranslating] = useState(false);
   const [translateError, setTranslateError] = useState("");
 
@@ -74,7 +80,7 @@ export default function ReadPage() {
     setVoiceClip(loadVoiceClip());
     fetch("/api/talk").then((res) => res.json()).then((t: { agent?: TalkAgent | null }) => setTalkAgent(t.agent ?? null)).catch(() => undefined);
     const incoming = takeIncomingPage();
-    if (incoming instanceof File) void readPhoto(incoming, code);
+    if (incoming instanceof File) choosePhoto(incoming);
     else if (incoming) openText(incoming.text, incoming.key, code);
     // Runs once: picks up whatever the home screen handed over.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -109,24 +115,39 @@ export default function ReadPage() {
     forgetAudio(audioCache.current);
     glossCache.current.clear();
     setPassages([]); setGlosses({}); setAnswers([]); setSelected(null); setPageText(""); setPageKey("");
-    setTranslating(false); setTranslateError(""); setDockError(""); setReadError(""); setRememberError(""); setTalking(false);
+    setUntranslated(false); setTranslating(false); setTranslateError(""); setDockError(""); setReadError(""); setRememberError(""); setTalking(false);
+  }
+
+  /** A new photo waits here until the reader picks a language. */
+  function choosePhoto(file: File) {
+    clearPage();
+    setPhoto({ file, url: URL.createObjectURL(file) });
+    setStage("language");
+    window.scrollTo(0, 0);
+  }
+
+  function readIn(code: string) {
+    if (!photo) return;
+    setLanguage(code);
+    saveLanguage(code);
+    window.scrollTo(0, 0);
+    void readPhoto(photo.file, code);
   }
 
   async function readPhoto(file: File, code: string) {
     clearPage();
     const run = pageRun.current;
-    setPhoto({ file, url: URL.createObjectURL(file) });
     setStage("reading");
     try {
       const form = new FormData();
       form.append("file", await preparePhoto(file));
-      const { text } = await post<{ text?: string }>("/api/parse", form, "This page could not be read. Check your connection and try again.");
+      const { text } = await post<{ text?: string }>("/api/parse", form, "This page could not be read. Try again.");
       if (run !== pageRun.current) return;
       if (!text?.trim()) throw new Error("No text was found in this photo. Try again in better light, with the page filling the frame.");
       show(text.trim(), `${file.name}:${text.trim().slice(0, 48)}`, code);
     } catch (e) {
       if (run !== pageRun.current) return;
-      setReadError(messageOf(e, "This page could not be read."));
+      setReadError(tError(messageOf(e, "This page could not be read. Try again.")));
       setStage("failed");
     }
   }
@@ -151,13 +172,15 @@ export default function ReadPage() {
     setRemembering(loadShelf().some((p) => p.key === key) ? "yes" : "no");
     setPassages(next);
     setStage("ready");
-    void translate(next, code);
+    if (key === SAMPLE_KEY) setUntranslated(true);
+    else void translate(next, code);
   }
 
   /* Translation */
 
   async function translate(lines: Passage[], code: string) {
     const run = ++translateRun.current;
+    setUntranslated(false);
     const have: Record<number, string> = {};
     const queue: number[] = [];
     lines.forEach((_, i) => {
@@ -186,7 +209,7 @@ export default function ReadPage() {
           glossCache.current.set(`${code}:${i}`, gloss);
           setGlosses((g) => ({ ...g, [i]: gloss }));
         } catch (e) {
-          failure ||= messageOf(e, "The translation did not come through.");
+          failure ||= tError(messageOf(e, "The translation did not come through."));
         }
       }
     }
@@ -202,7 +225,7 @@ export default function ReadPage() {
     setDockError("");
     setLanguage(code);
     saveLanguage(code);
-    if (passages.length) void translate(passages, code);
+    if (passages.length && !untranslated) void translate(passages, code);
   }
 
   /* Listening */
@@ -240,14 +263,13 @@ export default function ReadPage() {
     audio.pause();
     setDockError("");
     if (!canSpeak(lang, voiceClip !== null)) {
-      const spoken = LANGUAGES.filter((l) => l.tts).map((l) => l.name);
-      setDockError(`${lang.name} can’t be read aloud yet. Audio works in ${spoken.slice(0, -1).join(", ")} and ${spoken.at(-1)}.`);
+      setDockError(t("{language} can’t be read aloud yet. Choose a language under “Read and listen”.", { language: nameOf(lang) }));
       return;
     }
     const text = glosses[line];
     if (!text) {
       setPlayback(null);
-      setDockError(translating ? "That line is still being translated. Try again in a moment." : "That line has no translation to read aloud.");
+      setDockError(translating ? t("That line is still being translated. Try again in a moment.") : t("Some lines weren’t translated."));
       return;
     }
     setPlayback({ line, state: "loading" });
@@ -263,7 +285,7 @@ export default function ReadPage() {
     } catch (e) {
       if (run !== playRun.current) return;
       setPlayback(null);
-      setDockError(messageOf(e, "The audio could not be played."));
+      setDockError(tError(messageOf(e, "The audio could not be played.")));
     }
   }
 
@@ -300,7 +322,7 @@ export default function ReadPage() {
 
   /* Asking */
 
-  async function ask(text: string, line: number | null) {
+  async function ask(text: string, line: number | null, shownAs = text) {
     const q = text.trim();
     if (!q || asking) return;
     const id = newId();
@@ -310,7 +332,7 @@ export default function ReadPage() {
       setAnswers((all) => all.map((a) => (a.id === id ? { ...a, ...patch } : a)));
       reveal(id);
     };
-    setAnswers((all) => [...all, { id, line, question: q, text: null }]);
+    setAnswers((all) => [...all, { id, line, question: shownAs.trim(), text: null }]);
     setQuestion("");
     reveal(id);
     const body = {
@@ -321,14 +343,14 @@ export default function ReadPage() {
     try {
       const gate = await post<{ canAnswer?: boolean; confidence?: number }>("/api/can-answer", body, "The question could not be checked. Try again.");
       if (!gate.canAnswer || (gate.confidence ?? 0) < 0.6) {
-        settle({ text: "This page doesn’t say. Kitab only answers from the page in front of you." });
+        settle({ text: t("This page doesn’t say. Kitab only answers from the page in front of you.") });
         return;
       }
       const { answer } = await post<{ answer?: string }>("/api/ask", body, "The answer did not come through. Try again.");
       if (!answer?.trim()) throw new Error("The answer came back empty. Try again.");
       settle({ text: await inReaderLanguage(answer.trim()) });
     } catch (e) {
-      settle({ text: messageOf(e, "The answer did not come through. Try again."), error: true });
+      settle({ text: tError(messageOf(e, "The answer did not come through. Try again.")), error: true });
     }
   }
 
@@ -366,7 +388,7 @@ export default function ReadPage() {
     if (recorder.state !== "idle") return;
     setDockError("");
     if (!canRecord()) {
-      setDockError("This browser can’t record audio. Try Chrome or Safari.");
+      setDockError(t("This browser can’t record audio. Try Chrome or Safari."));
       return;
     }
     stopAudio();
@@ -383,7 +405,7 @@ export default function ReadPage() {
       });
       setRecorder({ state: "recording", purpose });
     } catch {
-      setDockError("Kitab can’t use the microphone. Allow it in your browser’s site settings, then try again.");
+      setDockError(t("Kitab can’t use the microphone. Allow it in your browser’s site settings, then try again."));
     }
   }
 
@@ -394,7 +416,7 @@ export default function ReadPage() {
       const { text } = await post<{ text: string }>("/api/listen", await audioForm(audio, "question"), "Your question could not be heard. Try again.");
       if (run === pageRun.current) void ask(text, line);
     } catch (e) {
-      setDockError(messageOf(e, "Your question could not be heard. Try again."));
+      setDockError(tError(messageOf(e, "Your question could not be heard. Try again.")));
     } finally {
       setRecorder({ state: "idle" });
     }
@@ -411,7 +433,7 @@ export default function ReadPage() {
       updateNotes((prev) => [note, ...prev]);
       reveal(note.id);
     } catch (e) {
-      setDockError(messageOf(e, "The note could not be saved. Try again."));
+      setDockError(tError(messageOf(e, "The note could not be saved. Try again.")));
     } finally {
       setRecorder({ state: "idle" });
     }
@@ -429,7 +451,7 @@ export default function ReadPage() {
     } catch (e) {
       if (run !== pageRun.current) return;
       setRemembering("no");
-      setRememberError(messageOf(e, "This page could not be saved. Try again."));
+      setRememberError(tError(messageOf(e, "This page could not be saved. Try again.")));
     }
   }
 
@@ -442,9 +464,9 @@ export default function ReadPage() {
       <div key={n.id} id={n.id} className="jotting">
         <p className="ink" lang={htmlLang(n.lang)} dir="auto">{n.text}</p>
         <p className="jotting-meta">
-          {new Date(n.createdAt).toLocaleDateString(undefined, { day: "numeric", month: "short" })}
-          <button type="button" className="text-button" onClick={() => updateNotes((prev) => prev.filter((x) => x.id !== n.id))} aria-label={`Delete note: ${n.text.slice(0, 40)}`}>
-            Delete
+          {new Date(n.createdAt).toLocaleDateString(locale, { day: "numeric", month: "short" })}
+          <button type="button" className="text-button" onClick={() => updateNotes((prev) => prev.filter((x) => x.id !== n.id))} aria-label={`${t("Delete")}: ${n.text.slice(0, 40)}`}>
+            {t("Delete")}
           </button>
         </p>
       </div>
@@ -459,7 +481,7 @@ export default function ReadPage() {
         <div key={a.id} id={a.id} className="jotting">
           <p className="jotting-question">{a.question}</p>
           {a.text === null
-            ? <p className="jotting-wait">Checking the page…</p>
+            ? <p className="jotting-wait">{t("Checking the page…")}</p>
             : <p className={a.error ? "correction" : "ink"} dir="auto">{a.text}</p>}
         </div>
       )),
@@ -469,37 +491,53 @@ export default function ReadPage() {
   }
 
   const footJottings = stage === "ready" ? renderJottings(null) : null;
-  const playLabel = playback?.state === "playing" ? "Pause" : playback?.state === "paused" ? "Resume" : playback ? "Loading…" : selected !== null ? "Play from here" : "Play page";
+  const playLabel = playback?.state === "playing" ? t("Pause") : playback?.state === "paused" ? t("Resume") : playback ? t("Loading…") : selected !== null ? t("Play from here") : t("Play page");
 
   return (
     <div className={`shell ${stage === "ready" ? "has-dock" : ""}`} style={{ "--tint": languageColor(language) } as CSSProperties}>
       <header className="masthead">
-        <Link href="/" className="wordmark" aria-label="Kitab home"><Mascot />Kitab</Link>
+        <Link href="/" className="wordmark" aria-label={t("Kitab home")}><Mascot />Kitab</Link>
         <div className="masthead-actions">
-          <Link href="/shelf" className="masthead-link shelf-link">Shelf</Link>
-          <button type="button" className="language-button" onClick={() => setPicking(true)} aria-label={`Language: ${lang.name}. Change`}>
+          <LocalePicker />
+          <Link href="/shelf" className="masthead-link shelf-link">{t("Shelf")}</Link>
+          {stage === "language" ? null : <button type="button" className="language-button" onClick={() => setPicking(true)} aria-label={t("Language: {language}. Change", { language: nameOf(lang) })}>
             <span lang={htmlLang(language)}>{lang.label}</span>
-          </button>
-          {stage === "ready" ? <button type="button" className="masthead-link" onClick={startOver}>New page</button> : null}
+          </button>}
+          {stage === "ready" ? <button type="button" className="masthead-link" onClick={startOver}>{t("New page")}</button> : null}
         </div>
       </header>
 
       {stage === "empty" ? (
         <main className="blank">
-          <PhotoButton source="camera" className="capture" onPick={(f) => void readPhoto(f, language)}>
+          <PhotoButton source="camera" className="capture" onPick={choosePhoto}>
             <span className="viewfinder" aria-hidden="true" />
-            <strong>Photograph a page</strong>
-            <span>Fill the frame with one page, in good light.</span>
+            <strong>{t("Photograph a page")}</strong>
+            <span>{t("Fill the frame with one page, in good light.")}</span>
           </PhotoButton>
           <div className="blank-copy">
-            <h1>Which page are you on?</h1>
-            <p>Kitab writes {lang.name} under every line{canSpeak(lang, voiceClip !== null) ? " and reads it aloud" : ""}.</p>
+            <h1>{t("Which page are you on?")}</h1>
+            <p>{t("Take or upload a photo, then choose the language to read it in.")}</p>
             <div className="actions">
-              <PhotoButton source="library" className="button button-quiet" onPick={(f) => void readPhoto(f, language)}>Upload a photo</PhotoButton>
-              <button type="button" className="button button-quiet" onClick={() => openText(SAMPLE_PAGE, "sample", language)}>Try a sample page</button>
+              <PhotoButton source="library" className="button button-quiet" onPick={choosePhoto}>{t("Upload a photo")}</PhotoButton>
+              <button type="button" className="button button-quiet" onClick={() => openText(SAMPLE_PAGE, SAMPLE_KEY, language)}>{t("Try a sample page")}</button>
             </div>
           </div>
-          {notes.length ? <section className="foot" aria-label="Your notes"><h2>Your notes</h2>{notes.map(renderNote)}</section> : null}
+          {notes.length ? <section className="foot" aria-label={t("Your notes")}><h2>{t("Your notes")}</h2>{notes.map(renderNote)}</section> : null}
+        </main>
+      ) : null}
+
+      {photo && stage === "language" ? (
+        <main className="developing choosing">
+          <div className="photo">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={photo.url} alt={t("Your photo of the page")} />
+          </div>
+          <div>
+            <h1>{t("Read it in which language?")}</h1>
+            <p>{t("Pick one and Kitab starts reading.")}</p>
+            <div className="language-choice"><LanguageGrid value={language} onPick={readIn} /></div>
+            <button type="button" className="text-button" onClick={startOver}>{t("Use another photo")}</button>
+          </div>
         </main>
       ) : null}
 
@@ -507,20 +545,20 @@ export default function ReadPage() {
         <main className="developing">
           <div className={`photo ${stage === "reading" ? "is-reading" : ""}`}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={photo.url} alt="Your photo of the page" />
+            <img src={photo.url} alt={t("Your photo of the page")} />
           </div>
           {stage === "reading" ? (
             <div role="status">
-              <h1>Reading your page</h1>
-              <p>This usually takes a few seconds, and up to a minute for a full page.</p>
+              <h1>{t("Reading your page")}</h1>
+              <p>{t("This usually takes a few seconds, and up to a minute for a full page.")}</p>
             </div>
           ) : (
             <div role="alert">
-              <h1>This page didn’t come through</h1>
+              <h1>{t("This page didn’t come through")}</h1>
               <p className="correction">{readError}</p>
               <div className="actions">
-                <button type="button" className="button" onClick={() => void readPhoto(photo.file, language)}>Try again</button>
-                <button type="button" className="text-button" onClick={startOver}>Use another photo</button>
+                <button type="button" className="button" onClick={() => void readPhoto(photo.file, language)}>{t("Try again")}</button>
+                <button type="button" className="text-button" onClick={startOver}>{t("Use another photo")}</button>
               </div>
             </div>
           )}
@@ -529,7 +567,7 @@ export default function ReadPage() {
 
       {stage === "ready" ? (
         <main className="sheet reading">
-          <h1 className="sr-only">Your page in {lang.name}</h1>
+          <h1 className="sr-only">{t("Your page in {language}", { language: nameOf(lang) })}</h1>
           {passages.map((p, i) => {
             const isSelected = selected === i;
             return (
@@ -547,7 +585,7 @@ export default function ReadPage() {
                   </button>
                   {isSelected ? (
                     <div className="passage-actions">
-                      <button type="button" className="text-button" disabled={asking} onClick={() => void ask("What does this line mean?", i)}>What does this mean?</button>
+                      <button type="button" className="text-button" disabled={asking} onClick={() => void ask("What does this line mean?", i, t("What does this line mean?"))}>{t("What does this mean?")}</button>
                     </div>
                   ) : null}
                 </div>
@@ -558,34 +596,33 @@ export default function ReadPage() {
 
           {translateError ? (
             <p className="correction page-error" role="alert">
-              Some lines weren’t translated. {translateError}{" "}
-              <button type="button" className="text-button" onClick={() => void translate(passages, language)}>Translate the rest</button>
+              {t("Some lines weren’t translated.")} {translateError}{" "}
+              <button type="button" className="text-button" onClick={() => void translate(passages, language)}>{t("Translate the rest")}</button>
             </p>
           ) : null}
 
-          {footJottings ? <section className="foot" aria-label="About the whole page"><h2>About the whole page</h2>{footJottings}</section> : null}
+          {footJottings ? <section className="foot" aria-label={t("About the whole page")}><h2>{t("About the whole page")}</h2>{footJottings}</section> : null}
 
-          <section className="page-end" aria-label="Finished this page?">
-            <h2>{remembering === "yes" ? "On your shelf" : "Finished this page?"}</h2>
+          <section className="page-end" aria-label={t("Finished this page?")}>
+            <h2>{remembering === "yes" ? t("On your shelf") : t("Finished this page?")}</h2>
             <p>
               {remembering === "yes"
-                ? "Kitab will ask you about it from time to time, so it stays with you."
-                : "Keep it on your shelf and Kitab will ask you about it later, so it stays with you."}
+                ? t("Kitab will ask you about it from time to time, so it stays with you.")
+                : t("Keep it on your shelf and Kitab will ask you about it later, so it stays with you.")}
             </p>
             <div className="actions">
               {remembering === "yes"
-                ? <Link href="/shelf" className="button">Go to your shelf</Link>
-                : <button type="button" className="button" disabled={remembering === "saving"} onClick={() => void remember()}>{remembering === "saving" ? "Saving…" : "Remember this page"}</button>}
-              {talkAgent ? <button type="button" className="button button-quiet" onClick={() => { stopAudio(); setTalking(true); }}>Talk about this page</button> : null}
+                ? <Link href="/shelf" className="button">{t("Go to your shelf")}</Link>
+                : <button type="button" className="button" disabled={remembering === "saving"} onClick={() => void remember()}>{remembering === "saving" ? t("Saving…") : t("Remember this page")}</button>}
             </div>
             {rememberError ? <p className="correction" role="alert">{rememberError}</p> : null}
           </section>
 
           {photo ? (
             <details className="original">
-              <summary>Compare with your photo</summary>
+              <summary>{t("Compare with your photo")}</summary>
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={photo.url} alt="Your photo of the page" />
+              <img src={photo.url} alt={t("Your photo of the page")} />
             </details>
           ) : null}
         </main>
@@ -593,33 +630,44 @@ export default function ReadPage() {
 
       {stage === "ready" ? (
         <div className="dock">
+          {talkAgent && recorder.state === "idle" ? (
+            <button type="button" className="talk-button" onClick={() => { stopAudio(); setTalking(true); }}>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="9" y="2.5" width="6" height="11.5" rx="3" fill="currentColor" />
+                <path d="M5 11a7 7 0 0 0 14 0M12 18v3.500M8.500 21.500h7" fill="none" stroke="currentColor" strokeWidth="2.200" strokeLinecap="round" />
+              </svg>
+              <span className="talk-label">{t("Talk about this page")}</span>
+            </button>
+          ) : null}
           {dockError ? <p className="correction" role="alert">{dockError}</p> : null}
           {recorder.state === "idle" ? (
             <div className="dock-row">
-              <button type="button" className="button" onClick={togglePlay}>{playLabel}</button>
+              {untranslated
+                ? <button type="button" className="button" onClick={() => void translate(passages, language)}>{t("Translate this page")}</button>
+                : <button type="button" className="button" onClick={togglePlay}>{playLabel}</button>}
               <form onSubmit={onAskSubmit}>
                 <input
                   value={question}
                   onChange={(e) => setQuestion(e.target.value)}
-                  aria-label={selected === null ? "Ask about this page" : "Ask about this line"}
-                  placeholder={selected === null ? "Ask about this page" : "Ask about this line"}
+                  aria-label={selected === null ? t("Ask about this page") : t("Ask about this line")}
+                  placeholder={selected === null ? t("Ask about this page") : t("Ask about this line")}
                   enterKeyHint="send"
                 />
                 {question.trim()
-                  ? <button type="submit" className="text-button" disabled={asking}>Ask</button>
-                  : <button type="button" className="text-button" disabled={asking} onClick={() => void record("question", selected)}>Speak</button>}
+                  ? <button type="submit" className="text-button" disabled={asking}>{t("Ask")}</button>
+                  : <button type="button" className="text-button" disabled={asking} onClick={() => void record("question", selected)}>{t("Speak")}</button>}
               </form>
-              <button type="button" className="text-button dock-note" onClick={() => void record("note", selected)}>Record a note</button>
+              <button type="button" className="text-button dock-note" onClick={() => void record("note", selected)}>{t("Record a note")}</button>
             </div>
           ) : (
             <div className="dock-row is-recording">
               <p role="status">
                 {recorder.state === "saving"
-                  ? "Writing it down…"
-                  : recorder.purpose === "note" ? "Listening. Say your note." : "Listening. Ask in any language."}
+                  ? t("Writing it down…")
+                  : recorder.purpose === "note" ? t("Listening. Say your note.") : t("Listening. Ask in any language.")}
               </p>
               {recorder.state === "recording"
-                ? <button type="button" className="button" onClick={() => recording.current?.stop()}>{recorder.purpose === "note" ? "Stop and save" : "Stop and ask"}</button>
+                ? <button type="button" className="button" onClick={() => recording.current?.stop()}>{recorder.purpose === "note" ? t("Stop and save") : t("Stop and ask")}</button>
                 : null}
             </div>
           )}

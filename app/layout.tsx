@@ -17,6 +17,7 @@ import {
   Noto_Sans_Meetei_Mayek,
   Noto_Sans_Ol_Chiki,
 } from "next/font/google";
+import { LocaleProvider } from "@/components/LocaleProvider";
 import "./globals.css";
 
 // The book's voice.
@@ -62,7 +63,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   return (
     <html lang="en" className={fonts}>
       <body>
-        {children}
+        <LocaleProvider>{children}</LocaleProvider>
         <Analytics />
       </body>
     </html>

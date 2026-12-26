@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useLocale } from "@/components/LocaleProvider";
 import { findLanguage, htmlLang, languageColor } from "@/lib/languages";
 
 // "The book is in English." / "You think in <language>." and the tab's index letter.
@@ -34,6 +35,7 @@ type Props = { value: string; onPick: (code: string) => void };
 
 /** An open book with a thumb index. Choosing a tab turns the page to that language. */
 export function OpenBook({ value, onPick }: Props) {
+  const { t, nameOf } = useLocale();
   const [shown, setShown] = useState(value);
   const [turningFrom, setTurningFrom] = useState<string | null>(null);
 
@@ -46,13 +48,13 @@ export function OpenBook({ value, onPick }: Props) {
   return (
     <div className="book">
       <div className="book-cover" aria-hidden="true" />
-      <div className="book-tabs" role="group" aria-label="Turn the book to a language">
+      <div className="book-tabs" role="group" aria-label={t("Turn the book to a language")}>
         {BOOK_LANGUAGES.map((code) => (
           <button
             key={code}
             type="button"
             style={{ background: languageColor(code) }}
-            aria-label={findLanguage(code).name}
+            aria-label={nameOf(findLanguage(code))}
             aria-pressed={code === value}
             onClick={() => onPick(code)}
           >
