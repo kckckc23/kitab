@@ -76,6 +76,7 @@ const dictionary: Dictionary = {
   "Stop and ask": "ఆపి అడగండి",
   "Talk about this page": "ఈ పేజీ గురించి మాట్లాడండి",
   "Checking the page…": "పేజీని చూస్తోంది…",
+  "Translate this page": "పేజీని అనువదించండి",
   "This page doesn’t say. Kitab only answers from the page in front of you.": "ఈ పేజీలో అది లేదు. Kitab మీ ముందున్న పేజీ నుంచి మాత్రమే జవాబిస్తుంది.",
   "Delete": "తొలగించండి",
   "{language} can’t be read aloud yet. Choose a language under “Read and listen”.": "{language} ఇంకా వినలేరు. “చదవండి, వినండి” కింద ఒక భాషను ఎంచుకోండి.",

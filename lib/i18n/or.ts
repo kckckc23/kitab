@@ -76,6 +76,7 @@ const dictionary: Dictionary = {
   "Stop and ask": "ବନ୍ଦ କରି ପଚାରନ୍ତୁ",
   "Talk about this page": "ଏହି ପୃଷ୍ଠା ବିଷୟରେ କଥା ହୁଅନ୍ତୁ",
   "Checking the page…": "ପୃଷ୍ଠା ଦେଖାଯାଉଛି…",
+  "Translate this page": "ପୃଷ୍ଠାର ଅନୁବାଦ କରନ୍ତୁ",
   "This page doesn’t say. Kitab only answers from the page in front of you.": "ଏହି ପୃଷ୍ଠାରେ ତାହା ଲେଖା ନାହିଁ। Kitab କେବଳ ସାମ୍ନା ପୃଷ୍ଠାରୁ ଉତ୍ତର ଦିଏ।",
   "Delete": "ବିଲୋପ କରନ୍ତୁ",
   "{language} can’t be read aloud yet. Choose a language under “Read and listen”.": "{language} ଏପର୍ଯ୍ୟନ୍ତ ଶୁଣି ହେବ ନାହିଁ। “ପଢ଼ନ୍ତୁ ଓ ଶୁଣନ୍ତୁ”ରୁ ଗୋଟିଏ ଭାଷା ବାଛନ୍ତୁ।",

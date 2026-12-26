@@ -76,6 +76,7 @@ const dictionary: Dictionary = {
   "Stop and ask": "നിർത്തി ചോദിക്കുക",
   "Talk about this page": "ഈ പേജിനെക്കുറിച്ച് സംസാരിക്കുക",
   "Checking the page…": "പേജ് നോക്കുന്നു…",
+  "Translate this page": "പേജ് വിവർത്തനം ചെയ്യുക",
   "This page doesn’t say. Kitab only answers from the page in front of you.": "ഈ പേജിൽ അതില്ല. നിങ്ങളുടെ മുന്നിലുള്ള പേജിൽ നിന്ന് മാത്രമേ Kitab ഉത്തരം നൽകൂ.",
   "Delete": "ഇല്ലാതാക്കുക",
   "{language} can’t be read aloud yet. Choose a language under “Read and listen”.": "{language} ഇപ്പോൾ കേൾക്കാനാവില്ല. “വായിക്കാം, കേൾക്കാം” എന്നതിൽ നിന്ന് ഒരു ഭാഷ തിരഞ്ഞെടുക്കുക.",

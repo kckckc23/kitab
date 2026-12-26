@@ -76,6 +76,7 @@ const dictionary: Dictionary = {
   "Stop and ask": "रोकें और पूछें",
   "Talk about this page": "इस पन्ने पर बात करें",
   "Checking the page…": "पन्ना देखा जा रहा है…",
+  "Translate this page": "पन्ने का अनुवाद करें",
   "This page doesn’t say. Kitab only answers from the page in front of you.": "इस पन्ने में यह नहीं लिखा है। Kitab सिर्फ़ सामने वाले पन्ने से जवाब देता है।",
   "Delete": "हटाएँ",
   "{language} can’t be read aloud yet. Choose a language under “Read and listen”.": "{language} में अभी सुन नहीं सकते। “पढ़ें और सुनें” में से कोई भाषा चुनें।",

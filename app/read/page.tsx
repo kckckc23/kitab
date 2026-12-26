@@ -11,7 +11,7 @@ import { PhotoButton } from "@/components/PhotoButton";
 import { TalkDialog, type TalkAgent } from "@/components/TalkDialog";
 import { VoicePicker } from "@/components/VoicePicker";
 import { messageOf, post, postForAudio } from "@/lib/api";
-import { SAMPLE_PAGE, takeIncomingPage } from "@/lib/incoming-page";
+import { SAMPLE_KEY, SAMPLE_PAGE, takeIncomingPage } from "@/lib/incoming-page";
 import { DEFAULT_LANGUAGE, canSpeak, chatLanguage, findLanguage, htmlLang, languageColor, loadLanguage, saveLanguage } from "@/lib/languages";
 import { loadNotes, saveNotes, type Note } from "@/lib/notes";
 import { toPassages, type Passage } from "@/lib/passages";
@@ -43,6 +43,8 @@ export default function ReadPage() {
   const [language, setLanguage] = useState(DEFAULT_LANGUAGE);
   const [picking, setPicking] = useState(false);
   const [glosses, setGlosses] = useState<Record<number, string>>({});
+  // The sample page is translated only when the reader asks, so looking at it costs nothing.
+  const [untranslated, setUntranslated] = useState(false);
   const [translating, setTranslating] = useState(false);
   const [translateError, setTranslateError] = useState("");
 
@@ -113,7 +115,7 @@ export default function ReadPage() {
     forgetAudio(audioCache.current);
     glossCache.current.clear();
     setPassages([]); setGlosses({}); setAnswers([]); setSelected(null); setPageText(""); setPageKey("");
-    setTranslating(false); setTranslateError(""); setDockError(""); setReadError(""); setRememberError(""); setTalking(false);
+    setUntranslated(false); setTranslating(false); setTranslateError(""); setDockError(""); setReadError(""); setRememberError(""); setTalking(false);
   }
 
   /** A new photo waits here until the reader picks a language. */
@@ -170,13 +172,15 @@ export default function ReadPage() {
     setRemembering(loadShelf().some((p) => p.key === key) ? "yes" : "no");
     setPassages(next);
     setStage("ready");
-    void translate(next, code);
+    if (key === SAMPLE_KEY) setUntranslated(true);
+    else void translate(next, code);
   }
 
   /* Translation */
 
   async function translate(lines: Passage[], code: string) {
     const run = ++translateRun.current;
+    setUntranslated(false);
     const have: Record<number, string> = {};
     const queue: number[] = [];
     lines.forEach((_, i) => {
@@ -221,7 +225,7 @@ export default function ReadPage() {
     setDockError("");
     setLanguage(code);
     saveLanguage(code);
-    if (passages.length) void translate(passages, code);
+    if (passages.length && !untranslated) void translate(passages, code);
   }
 
   /* Listening */
@@ -515,7 +519,7 @@ export default function ReadPage() {
             <p>{t("Take or upload a photo, then choose the language to read it in.")}</p>
             <div className="actions">
               <PhotoButton source="library" className="button button-quiet" onPick={choosePhoto}>{t("Upload a photo")}</PhotoButton>
-              <button type="button" className="button button-quiet" onClick={() => openText(SAMPLE_PAGE, "sample", language)}>{t("Try a sample page")}</button>
+              <button type="button" className="button button-quiet" onClick={() => openText(SAMPLE_PAGE, SAMPLE_KEY, language)}>{t("Try a sample page")}</button>
             </div>
           </div>
           {notes.length ? <section className="foot" aria-label={t("Your notes")}><h2>{t("Your notes")}</h2>{notes.map(renderNote)}</section> : null}
@@ -638,7 +642,9 @@ export default function ReadPage() {
           {dockError ? <p className="correction" role="alert">{dockError}</p> : null}
           {recorder.state === "idle" ? (
             <div className="dock-row">
-              <button type="button" className="button" onClick={togglePlay}>{playLabel}</button>
+              {untranslated
+                ? <button type="button" className="button" onClick={() => void translate(passages, language)}>{t("Translate this page")}</button>
+                : <button type="button" className="button" onClick={togglePlay}>{playLabel}</button>}
               <form onSubmit={onAskSubmit}>
                 <input
                   value={question}

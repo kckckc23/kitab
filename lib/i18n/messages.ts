@@ -53,6 +53,7 @@ export const MESSAGES = [
   "What does this mean?",
   "Some lines weren’t translated.",
   "Translate the rest",
+  "Translate this page",
   "About the whole page",
   "Finished this page?",
   "On your shelf",

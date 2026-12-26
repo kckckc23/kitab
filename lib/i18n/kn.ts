@@ -76,6 +76,7 @@ const dictionary: Dictionary = {
   "Stop and ask": "ನಿಲ್ಲಿಸಿ ಕೇಳಿ",
   "Talk about this page": "ಈ ಪುಟದ ಬಗ್ಗೆ ಮಾತನಾಡಿ",
   "Checking the page…": "ಪುಟವನ್ನು ನೋಡಲಾಗುತ್ತಿದೆ…",
+  "Translate this page": "ಪುಟವನ್ನು ಅನುವಾದಿಸಿ",
   "This page doesn’t say. Kitab only answers from the page in front of you.": "ಈ ಪುಟದಲ್ಲಿ ಅದು ಇಲ್ಲ. Kitab ನಿಮ್ಮ ಮುಂದಿರುವ ಪುಟದಿಂದ ಮಾತ್ರ ಉತ್ತರಿಸುತ್ತದೆ.",
   "Delete": "ಅಳಿಸಿ",
   "{language} can’t be read aloud yet. Choose a language under “Read and listen”.": "{language} ಇನ್ನೂ ಕೇಳಲು ಸಾಧ್ಯವಿಲ್ಲ. “ಓದಿ ಮತ್ತು ಆಲಿಸಿ” ಅಡಿಯಲ್ಲಿ ಒಂದು ಭಾಷೆ ಆರಿಸಿ.",

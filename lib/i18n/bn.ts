@@ -76,6 +76,7 @@ const dictionary: Dictionary = {
   "Stop and ask": "থামিয়ে জিজ্ঞাসা করুন",
   "Talk about this page": "এই পাতা নিয়ে কথা বলুন",
   "Checking the page…": "পাতাটি দেখা হচ্ছে…",
+  "Translate this page": "পাতাটি অনুবাদ করুন",
   "This page doesn’t say. Kitab only answers from the page in front of you.": "এই পাতায় তা লেখা নেই। Kitab শুধু সামনের পাতা থেকেই উত্তর দেয়।",
   "Delete": "মুছুন",
   "{language} can’t be read aloud yet. Choose a language under “Read and listen”.": "{language} এখনও শোনা যায় না। “পড়ুন ও শুনুন” থেকে একটি ভাষা বেছে নিন।",
