@@ -1,6 +1,6 @@
-// Carries a page over to the reader: a photo from the home screen, or a page from the
-// shelf. A File cannot go in a URL, and module state survives client-side navigation.
-export type IncomingPage = File | { key: string; text: string };
+// Carries a page over to the reader: a photo or the sample from the home screen, or a page
+// from the shelf. "voice" opens the voice recorder. A File cannot go in a URL, and module state survives client-side navigation.
+export type IncomingPage = File | "voice" | { key: string; text: string };
 
 let incoming: IncomingPage | null = null;
 
