@@ -34,6 +34,24 @@ function readError(payload: unknown, fallback: string): string {
   return fallback;
 }
 
+const SCRIPTS: [RegExp, string][] = [
+  [/\p{Script=Devanagari}/gu, "hi-IN"], [/\p{Script=Bengali}/gu, "bn-IN"], [/\p{Script=Tamil}/gu, "ta-IN"],
+  [/\p{Script=Telugu}/gu, "te-IN"], [/\p{Script=Kannada}/gu, "kn-IN"], [/\p{Script=Malayalam}/gu, "ml-IN"],
+  [/\p{Script=Gujarati}/gu, "gu-IN"], [/\p{Script=Gurmukhi}/gu, "pa-IN"], [/\p{Script=Oriya}/gu, "od-IN"],
+  [/\p{Script=Arabic}/gu, "ur-IN"], [/\p{Script=Ol_Chiki}/gu, "sat-IN"],
+];
+
+/** Picks the page's language from the script most of it is written in. */
+function guessSource(text: string): string {
+  let best = "en-IN";
+  let most = text.match(/\p{Script=Latin}/gu)?.length ?? 0;
+  for (const [script, code] of SCRIPTS) {
+    const count = text.match(script)?.length ?? 0;
+    if (count > most) [best, most] = [code, count];
+  }
+  return best;
+}
+
 export async function POST(request: Request): Promise<NextResponse<{ translatedText: string; engine: string } | { error: string }>> {
   const apiKey = getApiKey();
   if (!apiKey) return NextResponse.json({ error: "SARVAM_API_KEY is not set. Add it to .env.local on the server." }, { status: 500 });
@@ -54,8 +72,8 @@ export async function POST(request: Request): Promise<NextResponse<{ translatedT
   const useMayura = MAYURA_LANGS.has(target);
   const model = useMayura ? "mayura:v1" : "sarvam-translate:v1";
   const engine = useMayura ? "Mayura" : "Sarvam-Translate";
-  // Both models accept auto source detection per the translate API schema.
-  const sourceLanguage = source || "auto";
+  // Only Mayura detects the source language itself; Sarvam-Translate has to be told.
+  const sourceLanguage = source === "auto" && !useMayura ? guessSource(text) : source;
 
   try {
     const response = await fetch(TRANSLATE_URL, {

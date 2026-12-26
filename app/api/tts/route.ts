@@ -43,7 +43,7 @@ export async function POST(req: Request): Promise<NextResponse> {
   if (!text) return NextResponse.json({ error: "No text to read. Read a page first." }, { status: 400 });
   if (text.length > MAX) return NextResponse.json({ error: `Text is too long (${text.length}/${MAX} chars).` }, { status: 400 });
   const speaker = SPEAKER[languageCode];
-  if (!speaker) return NextResponse.json({ error: "Audio is not available for this language yet. Try Hindi, Bengali, Tamil, Marathi, or Gujarati." }, { status: 400 });
+  if (!speaker) return NextResponse.json({ error: "Audio is not available for this language yet." }, { status: 400 });
 
   try {
     const res = await fetch(TTS_URL, {
