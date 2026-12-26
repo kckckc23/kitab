@@ -303,6 +303,11 @@ h1, h2, .wordmark { font-weight: 800; font-stretch: 125%; letter-spacing: -0.035
 .voice-consent input { flex: none; width: 1.2rem; height: 1.2rem; margin-top: 0.15rem; accent-color: var(--ink); }
 .voice-setup .button:disabled { background: var(--rule); color: var(--night-soft); }
 .hint { color: var(--night-soft); font-size: 0.98rem; }
+.camera-view { position: relative; margin: 1.25rem 0; overflow: hidden; border-radius: 10px; background: var(--night); }
+.camera-view video { display: block; width: 100%; min-height: 12rem; max-height: 60vh; object-fit: contain; }
+.camera-view .viewfinder { --c: #fff; --l: 3rem; position: absolute; inset: 1.25rem; pointer-events: none; }
+.camera-dialog .correction { margin: 1.25rem 0; }
+.camera-dialog .button:disabled { background: var(--rule); color: var(--night-soft); }
 .talk-status { margin-top: 1rem; color: var(--ink); font-size: 1.25rem; font-weight: 650; }
 .talk-lines { display: grid; gap: 0.8rem; min-height: 9rem; margin: 1.25rem 0; }
 

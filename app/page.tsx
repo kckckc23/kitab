@@ -34,6 +34,11 @@ export default function HomePage() {
     saveLanguage(code);
   }
 
+  function openPhoto(file: File) {
+    sendToReader(file);
+    router.push("/read");
+  }
+
   const lang = findLanguage(language);
 
   return (
@@ -55,9 +60,8 @@ export default function HomePage() {
             </h1>
             <p>Kitab reads a page of a physical book out loud in the language you choose, and answers questions about it.</p>
             <div className="actions">
-              <PhotoButton onPick={(file) => { sendToReader(file); router.push("/read"); }}>
-                Photograph a page
-              </PhotoButton>
+              <PhotoButton source="camera" onPick={openPhoto}>Photograph a page</PhotoButton>
+              <PhotoButton source="library" className="button button-quiet" onPick={openPhoto}>Upload a photo</PhotoButton>
               <a className="button button-quiet" href={GITHUB_URL} target="_blank" rel="noopener noreferrer">GitHub</a>
               <button type="button" className="button button-quiet" disabled>Demo (soon)</button>
             </div>

@@ -136,6 +136,13 @@ export default function ReadPage() {
     show(text, key, code);
   }
 
+  function startOver() {
+    clearPage();
+    setPhoto(null);
+    setStage("empty");
+    window.scrollTo(0, 0);
+  }
+
   function show(text: string, key: string, code: string) {
     const next = toPassages(text);
     setPageText(text);
@@ -472,13 +479,13 @@ export default function ReadPage() {
           <button type="button" className="language-button" onClick={() => setPicking(true)} aria-label={`Language: ${lang.name}. Change`}>
             <span lang={htmlLang(language)}>{lang.label}</span>
           </button>
-          {stage === "ready" ? <PhotoButton className="masthead-link" onPick={(f) => void readPhoto(f, language)}>New page</PhotoButton> : null}
+          {stage === "ready" ? <button type="button" className="masthead-link" onClick={startOver}>New page</button> : null}
         </div>
       </header>
 
       {stage === "empty" ? (
         <main className="blank">
-          <PhotoButton className="capture" onPick={(f) => void readPhoto(f, language)}>
+          <PhotoButton source="camera" className="capture" onPick={(f) => void readPhoto(f, language)}>
             <span className="viewfinder" aria-hidden="true" />
             <strong>Photograph a page</strong>
             <span>Fill the frame with one page, in good light.</span>
@@ -486,7 +493,10 @@ export default function ReadPage() {
           <div className="blank-copy">
             <h1>Which page are you on?</h1>
             <p>Kitab writes {lang.name} under every line{canSpeak(lang, voiceClip !== null) ? " and reads it aloud" : ""}.</p>
-            <button type="button" className="button button-quiet" onClick={() => openText(SAMPLE_PAGE, "sample", language)}>Try a sample page</button>
+            <div className="actions">
+              <PhotoButton source="library" className="button button-quiet" onPick={(f) => void readPhoto(f, language)}>Upload a photo</PhotoButton>
+              <button type="button" className="button button-quiet" onClick={() => openText(SAMPLE_PAGE, "sample", language)}>Try a sample page</button>
+            </div>
           </div>
           {notes.length ? <section className="foot" aria-label="Your notes"><h2>Your notes</h2>{notes.map(renderNote)}</section> : null}
         </main>
@@ -509,7 +519,7 @@ export default function ReadPage() {
               <p className="correction">{readError}</p>
               <div className="actions">
                 <button type="button" className="button" onClick={() => void readPhoto(photo.file, language)}>Try again</button>
-                <PhotoButton className="text-button" onPick={(f) => void readPhoto(f, language)}>Use another photo</PhotoButton>
+                <button type="button" className="text-button" onClick={startOver}>Use another photo</button>
               </div>
             </div>
           )}
