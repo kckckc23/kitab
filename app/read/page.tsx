@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { LanguageDialog } from "@/components/LanguageDialog";
+import { LanguageGrid } from "@/components/LanguageGrid";
 import { Mascot } from "@/components/Mascot";
 import { PhotoButton } from "@/components/PhotoButton";
 import { TalkDialog, type TalkAgent } from "@/components/TalkDialog";
@@ -18,7 +19,7 @@ import { loadShelf, rememberPage } from "@/lib/shelf";
 import { loadVoiceClip } from "@/lib/voice-clip";
 
 type Answer = { id: string; line: number | null; question: string; text: string | null; error?: boolean };
-type Stage = "empty" | "reading" | "failed" | "ready";
+type Stage = "empty" | "language" | "reading" | "failed" | "ready";
 type Recorder = { state: "idle" } | { state: "recording" | "saving"; purpose: "note" | "question" };
 type Remembering = "no" | "saving" | "yes";
 type Playback = { line: number; state: "loading" | "playing" | "paused" };
@@ -74,7 +75,7 @@ export default function ReadPage() {
     setVoiceClip(loadVoiceClip());
     fetch("/api/talk").then((res) => res.json()).then((t: { agent?: TalkAgent | null }) => setTalkAgent(t.agent ?? null)).catch(() => undefined);
     const incoming = takeIncomingPage();
-    if (incoming instanceof File) void readPhoto(incoming, code);
+    if (incoming instanceof File) choosePhoto(incoming);
     else if (incoming) openText(incoming.text, incoming.key, code);
     // Runs once: picks up whatever the home screen handed over.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -112,10 +113,25 @@ export default function ReadPage() {
     setTranslating(false); setTranslateError(""); setDockError(""); setReadError(""); setRememberError(""); setTalking(false);
   }
 
+  /** A new photo waits here until the reader picks a language. */
+  function choosePhoto(file: File) {
+    clearPage();
+    setPhoto({ file, url: URL.createObjectURL(file) });
+    setStage("language");
+    window.scrollTo(0, 0);
+  }
+
+  function readIn(code: string) {
+    if (!photo) return;
+    setLanguage(code);
+    saveLanguage(code);
+    window.scrollTo(0, 0);
+    void readPhoto(photo.file, code);
+  }
+
   async function readPhoto(file: File, code: string) {
     clearPage();
     const run = pageRun.current;
-    setPhoto({ file, url: URL.createObjectURL(file) });
     setStage("reading");
     try {
       const form = new FormData();
@@ -477,29 +493,44 @@ export default function ReadPage() {
         <Link href="/" className="wordmark" aria-label="Kitab home"><Mascot />Kitab</Link>
         <div className="masthead-actions">
           <Link href="/shelf" className="masthead-link shelf-link">Shelf</Link>
-          <button type="button" className="language-button" onClick={() => setPicking(true)} aria-label={`Language: ${lang.name}. Change`}>
+          {stage === "language" ? null : <button type="button" className="language-button" onClick={() => setPicking(true)} aria-label={`Language: ${lang.name}. Change`}>
             <span lang={htmlLang(language)}>{lang.label}</span>
-          </button>
+          </button>}
           {stage === "ready" ? <button type="button" className="masthead-link" onClick={startOver}>New page</button> : null}
         </div>
       </header>
 
       {stage === "empty" ? (
         <main className="blank">
-          <PhotoButton source="camera" className="capture" onPick={(f) => void readPhoto(f, language)}>
+          <PhotoButton source="camera" className="capture" onPick={choosePhoto}>
             <span className="viewfinder" aria-hidden="true" />
             <strong>Photograph a page</strong>
             <span>Fill the frame with one page, in good light.</span>
           </PhotoButton>
           <div className="blank-copy">
             <h1>Which page are you on?</h1>
-            <p>Kitab writes {lang.name} under every line{canSpeak(lang, voiceClip !== null) ? " and reads it aloud" : ""}.</p>
+            <p>Take or upload a photo, then choose the language to read it in.</p>
             <div className="actions">
-              <PhotoButton source="library" className="button button-quiet" onPick={(f) => void readPhoto(f, language)}>Upload a photo</PhotoButton>
+              <PhotoButton source="library" className="button button-quiet" onPick={choosePhoto}>Upload a photo</PhotoButton>
               <button type="button" className="button button-quiet" onClick={() => openText(SAMPLE_PAGE, "sample", language)}>Try a sample page</button>
             </div>
           </div>
           {notes.length ? <section className="foot" aria-label="Your notes"><h2>Your notes</h2>{notes.map(renderNote)}</section> : null}
+        </main>
+      ) : null}
+
+      {photo && stage === "language" ? (
+        <main className="developing choosing">
+          <div className="photo">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={photo.url} alt="Your photo of the page" />
+          </div>
+          <div>
+            <h1>Read it in which language?</h1>
+            <p>Pick one and Kitab starts reading.</p>
+            <div className="language-choice"><LanguageGrid value={language} onPick={readIn} /></div>
+            <button type="button" className="text-button" onClick={startOver}>Use another photo</button>
+          </div>
         </main>
       ) : null}
 
