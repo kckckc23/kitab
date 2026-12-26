@@ -9,6 +9,14 @@ export function loadList<T>(key: string): T[] {
   }
 }
 
+export function loadJson<T>(key: string): T | null {
+  try {
+    return JSON.parse(window.localStorage.getItem(key) ?? "null") as T | null;
+  } catch {
+    return null;
+  }
+}
+
 /** Returns false when the device has no room or blocks storage. */
 export function saveJson(key: string, value: unknown): boolean {
   try {
