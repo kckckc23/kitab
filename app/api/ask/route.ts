@@ -5,7 +5,7 @@ export const runtime = "nodejs";
 const CHAT_URL = "https://api.sarvam.ai/v1/chat/completions";
 const MODEL = "sarvam-105b";
 
-type AskRequest = { pageText?: unknown; question?: unknown };
+type AskRequest = { pageText?: unknown; question?: unknown; language?: unknown };
 type ChatResponse = {
   choices?: { message?: { content?: string | null } }[];
   error?: { message?: string; code?: string } | string;
@@ -44,6 +44,7 @@ export async function POST(request: Request): Promise<NextResponse<{ answer: str
 
   const pageText = typeof body.pageText === "string" ? body.pageText.trim() : "";
   const question = typeof body.question === "string" ? body.question.trim() : "";
+  const language = typeof body.language === "string" && body.language.trim() ? body.language.trim().slice(0, 40) : "English";
   if (!pageText) return NextResponse.json({ error: "No page text to answer from. Read a page first." }, { status: 400 });
   if (!question) return NextResponse.json({ error: "Please enter a question." }, { status: 400 });
 
@@ -54,11 +55,12 @@ export async function POST(request: Request): Promise<NextResponse<{ answer: str
       body: JSON.stringify({
         model: MODEL,
         messages: [
-          { role: "system", content: "You answer questions about a book page. Use only the page text given to you. If the page does not contain the answer, say so plainly. Keep the answer clear and short." },
+          { role: "system", content: `You answer questions about a book page. Use only the page text given to you. If the page does not contain the answer, say so plainly. Keep the answer clear and short. Answer in simple ${language}, whatever language the question is in.` },
           { role: "user", content: `Page text:\n${pageText}\n\nQuestion: ${question}` },
         ],
         temperature: 0.2,
-        max_tokens: 400,
+        max_tokens: 800,
+        reasoning_effort: null, // thinking is on by default and would use up max_tokens
       }),
       cache: "no-store",
     });
