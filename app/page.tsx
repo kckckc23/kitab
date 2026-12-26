@@ -42,7 +42,10 @@ export default function HomePage() {
         <header className="masthead">
           <Link href="/" className="wordmark" aria-label="Kitab home"><Mascot />Kitab</Link>
           <span className="wip"><span className="wip-dot" aria-hidden="true" />Work in progress</span>
-          <Link href="/read" className="masthead-link">Open the reader</Link>
+          <nav className="masthead-actions">
+            <Link href="/shelf" className="masthead-link">Shelf</Link>
+            <Link href="/read" className="masthead-link">Open the reader</Link>
+          </nav>
         </header>
 
         <main className="hero-body">
@@ -115,19 +118,21 @@ export default function HomePage() {
             </li>
           ))}
         </ul>
-        <p>Kitab writes in all 22. The five in colour can also be heard aloud, with more to come.</p>
+        <p>Kitab writes in all 22. The ten in colour can also be heard aloud, with more to come.</p>
       </section>
 
       <section className="sarvam" aria-labelledby="sarvam">
         <h2 id="sarvam">Built with Sarvam</h2>
         <p>
           <b>Document AI</b> reads the page. <b>Mayura</b> translates. <b>Bulbul</b> speaks.{" "}
-          <b>Saaras</b> listens. <b>Sarvam 105B</b> answers.
+          <b>Saaras</b> listens. <b>Prism</b> checks. <b>Sarvam 105B</b> answers. <b>Dictate</b> takes notes.{" "}
+          <b>Token Factory</b> helps you remember. <b>Content Studio</b> reads in a voice you love.
         </p>
       </section>
 
       <footer className="colophon">
         <p>Kitab is a work in progress for the Sarvam Year-End Hackathon 2026.</p>
+        <Link href="/shelf">Your shelf</Link>
         <Link href="/read">Open the reader</Link>
       </footer>
     </div>

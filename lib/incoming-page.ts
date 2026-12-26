@@ -1,15 +1,17 @@
-// Carries the photo chosen on the home screen over to the reader. A File cannot go
-// in a URL, and module state survives client-side navigation.
-let incoming: File | null = null;
+// Carries a page over to the reader: a photo from the home screen, or a page from the
+// shelf. A File cannot go in a URL, and module state survives client-side navigation.
+export type IncomingPage = File | { key: string; text: string };
 
-export function sendToReader(photo: File) {
-  incoming = photo;
+let incoming: IncomingPage | null = null;
+
+export function sendToReader(page: IncomingPage) {
+  incoming = page;
 }
 
-export function takeIncomingPhoto(): File | null {
-  const photo = incoming;
+export function takeIncomingPage(): IncomingPage | null {
+  const page = incoming;
   incoming = null;
-  return photo;
+  return page;
 }
 
 // Rabindranath Tagore, Gitanjali 35 (his own English version, 1912). Public domain.

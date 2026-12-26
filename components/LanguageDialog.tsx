@@ -1,11 +1,11 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { LANGUAGES, htmlLang, type Lang } from "@/lib/languages";
 
-type Props = { open: boolean; value: string; onPick: (code: string) => void; onClose: () => void };
+type Props = { open: boolean; value: string; onPick: (code: string) => void; onClose: () => void; children?: ReactNode };
 
-export function LanguageDialog({ open, value, onPick, onClose }: Props) {
+export function LanguageDialog({ open, value, onPick, onClose, children }: Props) {
   const ref = useRef<HTMLDialogElement | null>(null);
 
   useEffect(() => {
@@ -54,6 +54,7 @@ export function LanguageDialog({ open, value, onPick, onClose }: Props) {
         </header>
         {group("Read and listen", LANGUAGES.filter((l) => l.tts))}
         {group("Read only, no audio yet", LANGUAGES.filter((l) => !l.tts))}
+        {children}
       </div>
     </dialog>
   );

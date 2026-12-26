@@ -5,52 +5,27 @@ import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 
 import { LanguageDialog } from "@/components/LanguageDialog";
 import { Mascot } from "@/components/Mascot";
 import { PhotoButton } from "@/components/PhotoButton";
-import { SAMPLE_PAGE, takeIncomingPhoto } from "@/lib/incoming-page";
-import { DEFAULT_LANGUAGE, LANGUAGES, findLanguage, htmlLang, languageColor, loadLanguage, saveLanguage } from "@/lib/languages";
+import { TalkDialog, type TalkAgent } from "@/components/TalkDialog";
+import { VoicePicker } from "@/components/VoicePicker";
+import { messageOf, post, postForAudio } from "@/lib/api";
+import { SAMPLE_PAGE, takeIncomingPage } from "@/lib/incoming-page";
+import { DEFAULT_LANGUAGE, LANGUAGES, canSpeak, chatLanguage, findLanguage, htmlLang, languageColor, loadLanguage, saveLanguage } from "@/lib/languages";
+import { loadNotes, saveNotes, type Note } from "@/lib/notes";
 import { toPassages, type Passage } from "@/lib/passages";
+import { audioForm, canRecord, startRecording, type Recording } from "@/lib/recording";
+import { loadShelf, rememberPage } from "@/lib/shelf";
+import { loadVoiceClip } from "@/lib/voice-clip";
 
-/** `line` is the passage a note belongs to. Notes saved before lines existed have none. */
-type Note = { id: string; text: string; createdAt: string; lang: string; pageKey: string; line?: number | null };
 type Answer = { id: string; line: number | null; question: string; text: string | null; error?: boolean };
 type Stage = "empty" | "reading" | "failed" | "ready";
-type Recorder = "idle" | "recording" | "saving";
+type Recorder = { state: "idle" } | { state: "recording" | "saving"; purpose: "note" | "question" };
+type Remembering = "no" | "saving" | "yes";
 type Playback = { line: number; state: "loading" | "playing" | "paused" };
 
-const NOTES_KEY = "kitab.notes.v1";
 const TRANSLATE_WORKERS = 3;
 const SILENCE = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=";
 
-function errMsg(payload: unknown, fallback: string): string {
-  if (payload && typeof payload === "object") {
-    const r = payload as { error?: unknown; detail?: unknown; message?: unknown };
-    for (const v of [r.error, r.detail, r.message]) if (typeof v === "string" && v.trim()) return v;
-  }
-  return fallback;
-}
-
-async function post<T>(url: string, body: FormData | object, fallback: string): Promise<T> {
-  const isForm = body instanceof FormData;
-  const res = await fetch(url, {
-    method: "POST",
-    headers: isForm ? undefined : { "Content-Type": "application/json" },
-    body: isForm ? body : JSON.stringify(body),
-  });
-  const payload = (await res.json().catch(() => null)) as T | null;
-  if (!res.ok || !payload) throw new Error(errMsg(payload, fallback));
-  return payload;
-}
-
-const messageOf = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
 const newId = () => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-
-function loadNotes(): Note[] {
-  try {
-    const parsed = JSON.parse(window.localStorage.getItem(NOTES_KEY) ?? "[]") as unknown;
-    return Array.isArray(parsed) ? (parsed as Note[]) : [];
-  } catch {
-    return [];
-  }
-}
 
 export default function ReadPage() {
   const [stage, setStage] = useState<Stage>("empty");
@@ -71,8 +46,13 @@ export default function ReadPage() {
   const [question, setQuestion] = useState("");
   const [answers, setAnswers] = useState<Answer[]>([]);
   const [notes, setNotes] = useState<Note[]>([]);
-  const [recorder, setRecorder] = useState<Recorder>("idle");
+  const [recorder, setRecorder] = useState<Recorder>({ state: "idle" });
   const [dockError, setDockError] = useState("");
+  const [voiceClip, setVoiceClip] = useState<Blob | null>(null);
+  const [remembering, setRemembering] = useState<Remembering>("no");
+  const [rememberError, setRememberError] = useState("");
+  const [talkAgent, setTalkAgent] = useState<TalkAgent | null>(null);
+  const [talking, setTalking] = useState(false);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const audioCache = useRef(new Map<string, Promise<string>>());
@@ -81,8 +61,7 @@ export default function ReadPage() {
   const pageRun = useRef(0);
   const translateRun = useRef(0);
   const playRun = useRef(0);
-  const mediaRecorder = useRef<MediaRecorder | null>(null);
-  const stream = useRef<MediaStream | null>(null);
+  const recording = useRef<Recording | null>(null);
 
   const lang = findLanguage(language);
   const asking = answers.some((a) => a.text === null);
@@ -91,8 +70,11 @@ export default function ReadPage() {
     const code = loadLanguage();
     setLanguage(code);
     setNotes(loadNotes());
-    const incoming = takeIncomingPhoto();
-    if (incoming) void readPhoto(incoming, code);
+    setVoiceClip(loadVoiceClip());
+    fetch("/api/talk").then((res) => res.json()).then((t: { agent?: TalkAgent | null }) => setTalkAgent(t.agent ?? null)).catch(() => undefined);
+    const incoming = takeIncomingPage();
+    if (incoming instanceof File) void readPhoto(incoming, code);
+    else if (incoming) openText(incoming.text, incoming.key, code);
     // Runs once: picks up whatever the home screen handed over.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -102,7 +84,7 @@ export default function ReadPage() {
     const cache = audioCache.current;
     return () => {
       forgetAudio(cache);
-      stream.current?.getTracks().forEach((t) => t.stop());
+      recording.current?.stop();
     };
   }, []);
 
@@ -126,7 +108,7 @@ export default function ReadPage() {
     forgetAudio(audioCache.current);
     glossCache.current.clear();
     setPassages([]); setGlosses({}); setAnswers([]); setSelected(null); setPageText(""); setPageKey("");
-    setTranslating(false); setTranslateError(""); setDockError(""); setReadError("");
+    setTranslating(false); setTranslateError(""); setDockError(""); setReadError(""); setRememberError(""); setTalking(false);
   }
 
   async function readPhoto(file: File, code: string) {
@@ -158,6 +140,7 @@ export default function ReadPage() {
     const next = toPassages(text);
     setPageText(text);
     setPageKey(key);
+    setRemembering(loadShelf().some((p) => p.key === key) ? "yes" : "no");
     setPassages(next);
     setStage("ready");
     void translate(next, code);
@@ -216,19 +199,27 @@ export default function ReadPage() {
 
   /* Listening */
 
+  function changeVoice(clip: Blob | null) {
+    stopAudio();
+    forgetAudio(audioCache.current);
+    setVoiceClip(clip);
+  }
+
   function audioFor(line: number, text: string): Promise<string> {
     const key = `${language}:${line}`;
     const cached = audioCache.current.get(key);
     if (cached) return cached;
-    const url = (async () => {
-      const res = await fetch("/api/tts", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text, languageCode: language }),
-      });
-      if (!res.ok) throw new Error(errMsg(await res.json().catch(() => null), "The audio could not be made. Try again."));
-      return URL.createObjectURL(await res.blob());
-    })();
+    const failed = "The audio could not be made. Try again.";
+    let url: Promise<string>;
+    if (voiceClip) {
+      const form = new FormData();
+      form.append("voice", voiceClip, "voice.wav");
+      form.append("text", text);
+      form.append("languageCode", language);
+      url = postForAudio("/api/voice", form, failed);
+    } else {
+      url = postForAudio("/api/tts", { text, languageCode: language }, failed);
+    }
     audioCache.current.set(key, url);
     url.catch(() => audioCache.current.delete(key));
     return url;
@@ -240,7 +231,7 @@ export default function ReadPage() {
     const run = ++playRun.current;
     audio.pause();
     setDockError("");
-    if (!lang.tts) {
+    if (!canSpeak(lang, voiceClip !== null)) {
       const spoken = LANGUAGES.filter((l) => l.tts).map((l) => l.name);
       setDockError(`${lang.name} can’t be read aloud yet. Audio works in ${spoken.slice(0, -1).join(", ")} and ${spoken.at(-1)}.`);
       return;
@@ -316,6 +307,7 @@ export default function ReadPage() {
     reveal(id);
     const body = {
       pageText,
+      language: chatLanguage(lang),
       question: line === null ? q : `${q}\n\nThe question is about this line: "${passages[line].text}"`,
     };
     try {
@@ -326,9 +318,22 @@ export default function ReadPage() {
       }
       const { answer } = await post<{ answer?: string }>("/api/ask", body, "The answer did not come through. Try again.");
       if (!answer?.trim()) throw new Error("The answer came back empty. Try again.");
-      settle({ text: answer.trim() });
+      settle({ text: await inReaderLanguage(answer.trim()) });
     } catch (e) {
       settle({ text: messageOf(e, "The answer did not come through. Try again."), error: true });
+    }
+  }
+
+  /** Answers come back in English for languages the chat model does not write. */
+  async function inReaderLanguage(answer: string): Promise<string> {
+    if (chatLanguage(lang) !== "English") return answer;
+    try {
+      const { translatedText } = await post<{ translatedText?: string }>(
+        "/api/translate", { text: answer, targetLanguage: language, sourceLanguage: "en-IN" }, "",
+      );
+      return translatedText?.trim() || answer;
+    } catch {
+      return answer;
     }
   }
 
@@ -345,14 +350,14 @@ export default function ReadPage() {
 
   function updateNotes(change: (prev: Note[]) => Note[]) {
     const next = change(loadNotes());
-    try { window.localStorage.setItem(NOTES_KEY, JSON.stringify(next)); } catch { /* kept for this visit only */ }
+    saveNotes(next);
     setNotes(next);
   }
 
-  async function startNote(line: number | null) {
-    if (recorder !== "idle") return;
+  async function record(purpose: "note" | "question", line: number | null) {
+    if (recorder.state !== "idle") return;
     setDockError("");
-    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+    if (!canRecord()) {
       setDockError("This browser can’t record audio. Try Chrome or Safari.");
       return;
     }
@@ -360,39 +365,37 @@ export default function ReadPage() {
     const noteLang = language;
     const notePage = pageKey;
     try {
-      const mic = await navigator.mediaDevices.getUserMedia({ audio: true });
-      stream.current = mic;
-      const mimeType = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"].find((t) => MediaRecorder.isTypeSupported(t));
-      const rec = new MediaRecorder(mic, mimeType ? { mimeType } : undefined);
-      const chunks: Blob[] = [];
-      rec.ondataavailable = (e) => { if (e.data.size > 0) chunks.push(e.data); };
-      rec.onstop = () => {
-        mic.getTracks().forEach((t) => t.stop());
-        stream.current = null;
-        void saveNote(new Blob(chunks, { type: rec.mimeType }), noteLang, notePage, line);
-      };
-      mediaRecorder.current = rec;
-      rec.start();
-      setRecorder("recording");
+      recording.current = await startRecording({
+        maxMs: purpose === "question" ? 28_000 : 120_000, // questions go to an API that takes 30 seconds at most
+        onDone: (audio) => {
+          recording.current = null;
+          setRecorder({ state: "saving", purpose });
+          void (purpose === "note" ? saveNote(audio, noteLang, notePage, line) : hearQuestion(audio, line));
+        },
+      });
+      setRecorder({ state: "recording", purpose });
     } catch {
-      stream.current?.getTracks().forEach((t) => t.stop());
-      stream.current = null;
       setDockError("Kitab can’t use the microphone. Allow it in your browser’s site settings, then try again.");
     }
   }
 
-  function stopNote() {
-    if (mediaRecorder.current?.state === "recording") {
-      setRecorder("saving");
-      mediaRecorder.current.stop();
+  async function hearQuestion(audio: Blob, line: number | null) {
+    const run = pageRun.current;
+    try {
+      if (!audio.size) throw new Error("Nothing was recorded. Try again.");
+      const { text } = await post<{ text: string }>("/api/listen", audioForm(audio, "question"), "Your question could not be heard. Try again.");
+      if (run === pageRun.current) void ask(text, line);
+    } catch (e) {
+      setDockError(messageOf(e, "Your question could not be heard. Try again."));
+    } finally {
+      setRecorder({ state: "idle" });
     }
   }
 
   async function saveNote(audio: Blob, noteLang: string, notePage: string, line: number | null) {
     try {
       if (!audio.size) throw new Error("Nothing was recorded. Try again.");
-      const form = new FormData();
-      form.append("file", audio, audio.type.includes("mp4") ? "note.mp4" : "note.webm");
+      const form = audioForm(audio, "note");
       form.append("languageCode", noteLang);
       const { text } = await post<{ text?: string }>("/api/note", form, "The note could not be saved. Try again.");
       if (!text?.trim()) throw new Error("No speech was heard. Try again, closer to the microphone.");
@@ -402,7 +405,23 @@ export default function ReadPage() {
     } catch (e) {
       setDockError(messageOf(e, "The note could not be saved. Try again."));
     } finally {
-      setRecorder("idle");
+      setRecorder({ state: "idle" });
+    }
+  }
+
+  /* Remembering */
+
+  async function remember() {
+    const run = pageRun.current;
+    setRemembering("saving");
+    setRememberError("");
+    try {
+      await rememberPage({ key: pageKey, text: pageText, lang: language, questionLanguage: chatLanguage(lang) });
+      if (run === pageRun.current) setRemembering("yes");
+    } catch (e) {
+      if (run !== pageRun.current) return;
+      setRemembering("no");
+      setRememberError(messageOf(e, "This page could not be saved. Try again."));
     }
   }
 
@@ -449,6 +468,7 @@ export default function ReadPage() {
       <header className="masthead">
         <Link href="/" className="wordmark" aria-label="Kitab home"><Mascot />Kitab</Link>
         <div className="masthead-actions">
+          <Link href="/shelf" className="masthead-link shelf-link">Shelf</Link>
           <button type="button" className="language-button" onClick={() => setPicking(true)} aria-label={`Language: ${lang.name}. Change`}>
             <span lang={htmlLang(language)}>{lang.label}</span>
           </button>
@@ -465,7 +485,7 @@ export default function ReadPage() {
           </PhotoButton>
           <div className="blank-copy">
             <h1>Which page are you on?</h1>
-            <p>Kitab writes {lang.name} under every line{lang.tts ? " and reads it aloud" : ""}.</p>
+            <p>Kitab writes {lang.name} under every line{canSpeak(lang, voiceClip !== null) ? " and reads it aloud" : ""}.</p>
             <button type="button" className="button button-quiet" onClick={() => openText(SAMPLE_PAGE, "sample", language)}>Try a sample page</button>
           </div>
           {notes.length ? <section className="foot" aria-label="Your notes"><h2>Your notes</h2>{notes.map(renderNote)}</section> : null}
@@ -534,6 +554,22 @@ export default function ReadPage() {
 
           {footJottings ? <section className="foot" aria-label="About the whole page"><h2>About the whole page</h2>{footJottings}</section> : null}
 
+          <section className="page-end" aria-label="Finished this page?">
+            <h2>{remembering === "yes" ? "On your shelf" : "Finished this page?"}</h2>
+            <p>
+              {remembering === "yes"
+                ? "Kitab will ask you about it from time to time, so it stays with you."
+                : "Keep it on your shelf and Kitab will ask you about it later, so it stays with you."}
+            </p>
+            <div className="actions">
+              {remembering === "yes"
+                ? <Link href="/shelf" className="button">Go to your shelf</Link>
+                : <button type="button" className="button" disabled={remembering === "saving"} onClick={() => void remember()}>{remembering === "saving" ? "Saving…" : "Remember this page"}</button>}
+              {talkAgent ? <button type="button" className="button button-quiet" onClick={() => { stopAudio(); setTalking(true); }}>Talk about this page</button> : null}
+            </div>
+            {rememberError ? <p className="correction" role="alert">{rememberError}</p> : null}
+          </section>
+
           {photo ? (
             <details className="original">
               <summary>Compare with your photo</summary>
@@ -547,7 +583,7 @@ export default function ReadPage() {
       {stage === "ready" ? (
         <div className="dock">
           {dockError ? <p className="correction" role="alert">{dockError}</p> : null}
-          {recorder === "idle" ? (
+          {recorder.state === "idle" ? (
             <div className="dock-row">
               <button type="button" className="button" onClick={togglePlay}>{playLabel}</button>
               <form onSubmit={onAskSubmit}>
@@ -558,21 +594,32 @@ export default function ReadPage() {
                   placeholder={selected === null ? "Ask about this page" : "Ask about this line"}
                   enterKeyHint="send"
                 />
-                <button type="submit" className="text-button" disabled={asking || !question.trim()}>Ask</button>
+                {question.trim()
+                  ? <button type="submit" className="text-button" disabled={asking}>Ask</button>
+                  : <button type="button" className="text-button" disabled={asking} onClick={() => void record("question", selected)}>Speak</button>}
               </form>
-              <button type="button" className="text-button dock-note" onClick={() => void startNote(selected)}>Record a note</button>
+              <button type="button" className="text-button dock-note" onClick={() => void record("note", selected)}>Record a note</button>
             </div>
           ) : (
             <div className="dock-row is-recording">
-              <p role="status">{recorder === "recording" ? "Listening. Say your note." : "Writing it down…"}</p>
-              {recorder === "recording" ? <button type="button" className="button" onClick={stopNote}>Stop and save</button> : null}
+              <p role="status">
+                {recorder.state === "saving"
+                  ? "Writing it down…"
+                  : recorder.purpose === "note" ? "Listening. Say your note." : "Listening. Ask in any language."}
+              </p>
+              {recorder.state === "recording"
+                ? <button type="button" className="button" onClick={() => recording.current?.stop()}>{recorder.purpose === "note" ? "Stop and save" : "Stop and ask"}</button>
+                : null}
             </div>
           )}
         </div>
       ) : null}
 
       <audio ref={audioRef} onEnded={onAudioEnded} />
-      <LanguageDialog open={picking} value={language} onPick={changeLanguage} onClose={() => setPicking(false)} />
+      <LanguageDialog open={picking} value={language} onPick={changeLanguage} onClose={() => setPicking(false)}>
+        <VoicePicker clip={voiceClip} onChange={changeVoice} />
+      </LanguageDialog>
+      {talking && talkAgent ? <TalkDialog agent={talkAgent} pageText={pageText} language={language} onClose={() => setTalking(false)} /> : null}
     </div>
   );
 }
