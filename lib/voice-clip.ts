@@ -1,8 +1,14 @@
+import { loadJson, saveJson } from "@/lib/store";
 import { toWav } from "@/lib/wav";
 
 /** The recorded voice that can read pages aloud. It is kept only on this device. */
 
 const CLIP_KEY = "kitab.voice.v1";
+const NAME_KEY = "kitab.voiceName.v1";
+
+/** Who the recorded voice belongs to, such as "Grandma". Empty when the reader did not say. */
+export const loadVoiceName = () => loadJson<string>(NAME_KEY) ?? "";
+export const saveVoiceName = (name: string) => saveJson(NAME_KEY, name);
 
 export async function saveVoiceClip(audio: Blob): Promise<void> {
   const { wav, seconds } = await toWav(audio);
@@ -26,5 +32,5 @@ export function loadVoiceClip(): Blob | null {
 }
 
 export function deleteVoiceClip() {
-  try { window.localStorage.removeItem(CLIP_KEY); } catch { /* nothing was stored */ }
+  try { window.localStorage.removeItem(CLIP_KEY); window.localStorage.removeItem(NAME_KEY); } catch { /* nothing was stored */ }
 }
