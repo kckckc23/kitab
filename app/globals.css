@@ -204,6 +204,26 @@ h1, h2, .wordmark { font-weight: 800; font-stretch: 125%; letter-spacing: -0.035
 .wave i { width: 0.7rem; border-radius: 99px; background: var(--ink); }
 .bubble { padding: 0.65rem 1.1rem 0.5rem; border-radius: 16px 16px 16px 3px; background: #fff; font-weight: 650; }
 
+/* Two reasons to come back */
+
+.reasons { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.reason { display: flex; flex-direction: column; align-items: start; padding: clamp(3rem, 7vw, 6rem) var(--edge); }
+.reason-voice { background: #ff9db8; }
+.reason-goal { background: #6fddb4; }
+.reason > * { max-width: 100%; }
+.reason h2 { max-width: min(13em, 100%); font-size: clamp(2.1rem, 3.9vw, 3.6rem); }
+.reason p { max-width: min(32rem, 100%); margin: 1rem 0 1.75rem; font-size: 1.25rem; font-weight: 500; }
+.reason .button { margin-top: auto; }
+.reason-art { display: flex; align-items: center; gap: 1.5rem; width: 100%; height: 8rem; margin-bottom: 2.25rem; }
+.reason-art .bubble { font-size: 1.6rem; }
+
+/* One spine for each book in a reading goal */
+.spines { --tall: 5.5rem; display: flex; flex-wrap: wrap; align-items: end; gap: 0.35rem; width: 100%; }
+.spines i { flex: none; width: 1.7rem; height: calc(var(--h) * var(--tall)); border: 3px solid var(--night); border-radius: 4px 4px 0 0; opacity: 0.35; }
+.spines i.is-done { background: linear-gradient(var(--night) 0 0) 50% 18% / 100% 3px no-repeat, var(--own); opacity: 1; }
+.reason-art .spines { --tall: 7.5rem; flex-wrap: nowrap; height: 100%; border-bottom: 5px solid var(--night); }
+.reason-art .spines i { flex: 1; max-width: 2.6rem; min-width: 0; }
+
 /* Languages */
 
 .languages { padding: clamp(4rem, 9vw, 8rem) var(--edge); background: var(--night); color: #fff; }
@@ -309,12 +329,12 @@ h1, h2, .wordmark { font-weight: 800; font-stretch: 125%; letter-spacing: -0.035
 .shelf-pages { margin: 1rem 4px; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); gap: 1.25rem; }
 .shelf-pages li { display: flex; flex-direction: column; padding: 1.5rem; border-radius: 4px 10px 10px 4px; border-left: 12px solid var(--own); background: var(--sheet); box-shadow: 0 0 0 4px var(--night); }
 .shelf-pages .print { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 5; line-clamp: 5; font-size: 1.1rem; line-height: 1.55; }
-.shelf-pages footer { display: flex; align-items: center; gap: 1.1rem; margin-top: auto; padding-top: 0.75rem; }
+.shelf-pages footer { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1.1rem; margin-top: auto; padding-top: 0.75rem; }
 .shelf-pages footer span { margin-right: auto; color: var(--night-soft); font-size: 0.95rem; }
 
 /* Voice and conversation */
 
-.voice-picker { margin-top: 1.75rem; padding-top: 0.25rem; border-top: 1px solid var(--rule); }
+.voice-picker { margin-top: 1rem; }
 .voice-setup { display: grid; justify-items: start; gap: 0.8rem; margin-top: 0.5rem; }
 .voice-setup blockquote { padding-left: 1rem; border-left: 4px solid var(--tint); font-size: 1.15rem; line-height: 1.55; }
 .voice-consent { display: flex; align-items: start; gap: 0.6rem; font-weight: 550; }
@@ -360,6 +380,44 @@ h1, h2, .wordmark { font-weight: 800; font-stretch: 125%; letter-spacing: -0.035
 .language-choice { margin-bottom: 0.75rem; padding: 0.1rem 1.75rem 1.25rem; border-radius: 10px; background: var(--sheet); box-shadow: 0 0 0 7px var(--night); }
 .language-choice section:first-child h3 { margin-top: 1rem; }
 
+/* Books and the reading resolution */
+
+.add-book { display: flex; flex-wrap: wrap; align-items: center; gap: 0 0.75rem; max-width: 26rem; min-width: 0; padding: 0 1rem; border-radius: 12px; background: var(--sheet); box-shadow: inset 0 0 0 2px var(--night); }
+.add-book:focus-within { box-shadow: inset 0 0 0 3px var(--ink); }
+.add-book input { flex: 1 1 9rem; min-width: 0; min-height: 3rem; padding-top: 0.15rem; outline: none; text-overflow: ellipsis; }
+.add-book input::placeholder, .voice-name::placeholder { color: var(--night-soft); opacity: 1; }
+.book-picker { margin-bottom: 1.4rem; }
+.book-picker h3 { margin-bottom: 0.6rem; font-weight: 700; }
+.book-choices { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.6rem; }
+.book-choices button { max-width: 100%; min-height: 2.75rem; padding: 0.35rem 1rem 0.2rem; border-radius: 6px; border-left: 8px solid var(--tint); background: var(--ink-wash); font-weight: 650; text-align: start; overflow-wrap: anywhere; }
+.book-choices button:hover { background: var(--rule); }
+.book-choices button[aria-pressed="true"] { background: var(--ink); color: #fff; }
+.resolution { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2rem clamp(2rem, 5vw, 4rem); margin: 1.75rem 4px 0; padding: clamp(1.5rem, 4vw, 3rem); border-radius: 10px; background: var(--sheet); box-shadow: 0 0 0 4px var(--night); }
+.resolution h2 { margin-bottom: 1.1rem; font-size: clamp(1.7rem, 3vw, 2.4rem); line-height: 1.1; }
+.resolution h3 { margin-bottom: 0.5rem; font-size: 1.3rem; font-weight: 750; }
+.resolution .spines { margin-bottom: 0.4rem; }
+.goal-form { display: flex; flex-wrap: wrap; gap: 0.75rem; }
+.goal-form input { width: 6.5rem; min-height: 3.25rem; padding: 0.15rem 1rem 0; border-radius: 12px; box-shadow: inset 0 0 0 2px var(--night); font-size: 1.5rem; font-weight: 700; }
+.week { margin-top: 1.5rem; }
+.week ol { display: flex; gap: 0.35rem; margin-bottom: 0.5rem; }
+.week li { display: grid; place-items: center; width: 2.3rem; height: 2.3rem; padding-top: 0.15rem; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--rule); color: var(--night-soft); font-size: 0.85rem; font-weight: 650; }
+.week li.is-read { background: var(--night); box-shadow: none; color: #fff; }
+.resolution-books ul { margin-bottom: 1rem; }
+.resolution-books li { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1rem; padding: 0.7rem 0; border-bottom: 1px solid var(--rule); }
+.resolution-books strong { flex-basis: 100%; font-size: 1.15rem; font-weight: 700; overflow-wrap: anywhere; }
+.resolution-books li span { margin-right: auto; color: var(--night-soft); font-size: 0.95rem; }
+.shelf-group { margin-top: 2rem; }
+.shelf-group h2 { overflow-wrap: anywhere; }
+
+/* The voice that reads */
+
+.voice-button { display: inline-flex; align-items: center; gap: 0.6rem; min-height: 2.75rem; color: var(--ink); font-weight: 700; text-align: start; }
+.voice-button:hover { text-decoration: underline; text-underline-offset: 0.28em; }
+.voice-button svg { flex: none; width: 1.5rem; }
+.sheet > .voice-button { margin: 0.9rem var(--gutter) 0; }
+.blank-copy > .voice-button { margin-top: 1rem; color: var(--night); }
+.voice-name { width: min(100%, 22rem); min-height: 3rem; padding: 0.15rem 1rem 0; border-radius: 12px; box-shadow: inset 0 0 0 2px var(--night); }
+
 /* Language dialog */
 
 .language-dialog {
@@ -394,7 +452,7 @@ h1, h2, .wordmark { font-weight: 800; font-stretch: 125%; letter-spacing: -0.035
   .hero-body, .blank, .developing { grid-template-columns: minmax(0, 1fr); }
   .hero-body { min-height: 0; padding-bottom: 4rem; }
   .hero h1 { font-size: clamp(3.1rem, 14vw, 6rem); }
-  .steps ol { grid-template-columns: minmax(0, 1fr); }
+  .steps ol, .reasons, .resolution { grid-template-columns: minmax(0, 1fr); }
   .blank, .developing { align-content: start; }
   .blank-copy { order: -1; }
   .capture { min-height: 22rem; }

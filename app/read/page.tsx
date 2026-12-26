@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
+import { BookPicker } from "@/components/BookPicker";
 import { LanguageDialog } from "@/components/LanguageDialog";
 import { LanguageGrid } from "@/components/LanguageGrid";
 import { LocalePicker } from "@/components/LocalePicker";
@@ -9,16 +10,17 @@ import { useLocale } from "@/components/LocaleProvider";
 import { Mascot } from "@/components/Mascot";
 import { PhotoButton } from "@/components/PhotoButton";
 import { TalkDialog, type TalkAgent } from "@/components/TalkDialog";
-import { VoicePicker } from "@/components/VoicePicker";
+import { VoiceDialog } from "@/components/VoiceDialog";
 import { messageOf, post, postForAudio } from "@/lib/api";
+import { loadBooks, loadLastBook, logReadingDay, saveBooks, saveLastBook, type Book } from "@/lib/books";
 import { SAMPLE_KEY, SAMPLE_PAGE, takeIncomingPage } from "@/lib/incoming-page";
 import { DEFAULT_LANGUAGE, canSpeak, chatLanguage, findLanguage, htmlLang, languageColor, loadLanguage, saveLanguage } from "@/lib/languages";
 import { loadNotes, saveNotes, type Note } from "@/lib/notes";
 import { toPassages, type Passage } from "@/lib/passages";
 import { preparePhoto } from "@/lib/photo";
 import { audioForm, canRecord, startRecording, type Recording } from "@/lib/recording";
-import { loadShelf, rememberPage } from "@/lib/shelf";
-import { loadVoiceClip } from "@/lib/voice-clip";
+import { loadShelf, rememberPage, updatePage, type Translations } from "@/lib/shelf";
+import { loadVoiceClip, loadVoiceName } from "@/lib/voice-clip";
 
 type Answer = { id: string; line: number | null; question: string; text: string | null; error?: boolean };
 type Stage = "empty" | "language" | "reading" | "failed" | "ready";
@@ -56,6 +58,9 @@ export default function ReadPage() {
   const [recorder, setRecorder] = useState<Recorder>({ state: "idle" });
   const [dockError, setDockError] = useState("");
   const [voiceClip, setVoiceClip] = useState<Blob | null>(null);
+  const [changingVoice, setChangingVoice] = useState(false);
+  const [books, setBooks] = useState<Book[]>([]);
+  const [bookId, setBookId] = useState<string | null>(null);
   const [remembering, setRemembering] = useState<Remembering>("no");
   const [rememberError, setRememberError] = useState("");
   const [talkAgent, setTalkAgent] = useState<TalkAgent | null>(null);
@@ -78,9 +83,11 @@ export default function ReadPage() {
     setLanguage(code);
     setNotes(loadNotes());
     setVoiceClip(loadVoiceClip());
+    setBooks(loadBooks());
     fetch("/api/talk").then((res) => res.json()).then((t: { agent?: TalkAgent | null }) => setTalkAgent(t.agent ?? null)).catch(() => undefined);
     const incoming = takeIncomingPage();
     if (incoming instanceof File) choosePhoto(incoming);
+    else if (incoming === "voice") setChangingVoice(true);
     else if (incoming) openText(incoming.text, incoming.key, code);
     // Runs once: picks up whatever the home screen handed over.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -144,6 +151,7 @@ export default function ReadPage() {
       const { text } = await post<{ text?: string }>("/api/parse", form, "This page could not be read. Try again.");
       if (run !== pageRun.current) return;
       if (!text?.trim()) throw new Error("No text was found in this photo. Try again in better light, with the page filling the frame.");
+      logReadingDay();
       show(text.trim(), `${file.name}:${text.trim().slice(0, 48)}`, code);
     } catch (e) {
       if (run !== pageRun.current) return;
@@ -169,16 +177,32 @@ export default function ReadPage() {
     const next = toPassages(text);
     setPageText(text);
     setPageKey(key);
-    setRemembering(loadShelf().some((p) => p.key === key) ? "yes" : "no");
+    const saved = loadShelf().find((p) => p.key === key);
+    setRemembering(saved ? "yes" : "no");
+    setBookId(saved ? saved.bookId ?? null : key === SAMPLE_KEY ? null : loadLastBook(loadBooks()));
+    for (const [code, lines] of Object.entries(saved?.translations ?? {})) {
+      for (const [i, gloss] of Object.entries(lines)) glossCache.current.set(`${code}:${i}`, gloss);
+    }
     setPassages(next);
     setStage("ready");
-    if (key === SAMPLE_KEY) setUntranslated(true);
-    else void translate(next, code);
+    const isTranslated = next.every((_, i) => glossCache.current.has(`${code}:${i}`));
+    if (key === SAMPLE_KEY && !isTranslated) setUntranslated(true);
+    else void translate(next, code, key);
   }
 
   /* Translation */
 
-  async function translate(lines: Passage[], code: string) {
+  /** Keeps a shelf page's translations, so opening it again is instant and free. */
+  function keepTranslations(key: string) {
+    const translations: Translations = {};
+    glossCache.current.forEach((gloss, id) => {
+      const [code, i] = id.split(":");
+      (translations[code] ??= {})[Number(i)] = gloss;
+    });
+    updatePage(key, { translations });
+  }
+
+  async function translate(lines: Passage[], code: string, key = pageKey) {
     const run = ++translateRun.current;
     setUntranslated(false);
     const have: Record<number, string> = {};
@@ -217,6 +241,7 @@ export default function ReadPage() {
     if (run !== translateRun.current) return;
     setTranslating(false);
     setTranslateError(failure);
+    keepTranslations(key);
   }
 
   function changeLanguage(code: string) {
@@ -441,13 +466,29 @@ export default function ReadPage() {
 
   /* Remembering */
 
+  function chooseBook(id: string | null) {
+    setBookId(id);
+    saveLastBook(id);
+    updatePage(pageKey, { bookId: id });
+  }
+
+  function addBook(book: Book) {
+    const next = [...books, book];
+    setBooks(next);
+    saveBooks(next);
+    chooseBook(book.id);
+  }
+
   async function remember() {
     const run = pageRun.current;
     setRemembering("saving");
     setRememberError("");
     try {
-      await rememberPage({ key: pageKey, text: pageText, lang: language, questionLanguage: chatLanguage(lang) });
-      if (run === pageRun.current) setRemembering("yes");
+      await rememberPage({ key: pageKey, text: pageText, lang: language, bookId, questionLanguage: chatLanguage(lang) });
+      logReadingDay();
+      if (run !== pageRun.current) return;
+      setRemembering("yes");
+      keepTranslations(pageKey);
     } catch (e) {
       if (run !== pageRun.current) return;
       setRemembering("no");
@@ -493,6 +534,14 @@ export default function ReadPage() {
   const footJottings = stage === "ready" ? renderJottings(null) : null;
   const playLabel = playback?.state === "playing" ? t("Pause") : playback?.state === "paused" ? t("Resume") : playback ? t("Loading…") : selected !== null ? t("Play from here") : t("Play page");
 
+  const voiceName = voiceClip ? loadVoiceName() : "";
+  const voiceButton = (
+    <button type="button" className="voice-button" onClick={() => { stopAudio(); setChangingVoice(true); }}>
+      <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M4 10v4M8 6.500v11M12 3v18M16 7.500v9M20 10.500v3" /></svg>
+      {!voiceClip ? t("Hear it in a voice you love") : voiceName ? t("Voice: {name}", { name: voiceName }) : t("Your recorded voice.")}
+    </button>
+  );
+
   return (
     <div className={`shell ${stage === "ready" ? "has-dock" : ""}`} style={{ "--tint": languageColor(language) } as CSSProperties}>
       <header className="masthead">
@@ -521,6 +570,7 @@ export default function ReadPage() {
               <PhotoButton source="library" className="button button-quiet" onPick={choosePhoto}>{t("Upload a photo")}</PhotoButton>
               <button type="button" className="button button-quiet" onClick={() => openText(SAMPLE_PAGE, SAMPLE_KEY, language)}>{t("Try a sample page")}</button>
             </div>
+            {voiceButton}
           </div>
           {notes.length ? <section className="foot" aria-label={t("Your notes")}><h2>{t("Your notes")}</h2>{notes.map(renderNote)}</section> : null}
         </main>
@@ -567,6 +617,7 @@ export default function ReadPage() {
 
       {stage === "ready" ? (
         <main className="sheet reading">
+          {voiceButton}
           <h1 className="sr-only">{t("Your page in {language}", { language: nameOf(lang) })}</h1>
           {passages.map((p, i) => {
             const isSelected = selected === i;
@@ -610,6 +661,7 @@ export default function ReadPage() {
                 ? t("Kitab will ask you about it from time to time, so it stays with you.")
                 : t("Keep it on your shelf and Kitab will ask you about it later, so it stays with you.")}
             </p>
+            <BookPicker books={books} value={bookId} disabled={remembering === "saving"} onPick={chooseBook} onAdd={addBook} />
             <div className="actions">
               {remembering === "yes"
                 ? <Link href="/shelf" className="button">{t("Go to your shelf")}</Link>
@@ -675,9 +727,8 @@ export default function ReadPage() {
       ) : null}
 
       <audio ref={audioRef} onEnded={onAudioEnded} />
-      <LanguageDialog open={picking} value={language} onPick={changeLanguage} onClose={() => setPicking(false)}>
-        <VoicePicker clip={voiceClip} onChange={changeVoice} />
-      </LanguageDialog>
+      <LanguageDialog open={picking} value={language} onPick={changeLanguage} onClose={() => setPicking(false)} />
+      {changingVoice ? <VoiceDialog clip={voiceClip} onChange={changeVoice} onClose={() => setChangingVoice(false)} /> : null}
       {talking && talkAgent ? <TalkDialog agent={talkAgent} pageText={pageText} language={language} onClose={() => setTalking(false)} /> : null}
     </div>
   );

@@ -1,12 +1,12 @@
 "use client";
 
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef } from "react";
 import { LanguageGrid } from "@/components/LanguageGrid";
 import { useLocale } from "@/components/LocaleProvider";
 
-type Props = { open: boolean; value: string; onPick: (code: string) => void; onClose: () => void; children?: ReactNode };
+type Props = { open: boolean; value: string; onPick: (code: string) => void; onClose: () => void };
 
-export function LanguageDialog({ open, value, onPick, onClose, children }: Props) {
+export function LanguageDialog({ open, value, onPick, onClose }: Props) {
   const { t } = useLocale();
   const ref = useRef<HTMLDialogElement | null>(null);
 
@@ -31,7 +31,6 @@ export function LanguageDialog({ open, value, onPick, onClose, children }: Props
           <button type="button" className="text-button" onClick={onClose}>{t("Close")}</button>
         </header>
         <LanguageGrid value={value} onPick={(code) => { onPick(code); onClose(); }} />
-        {children}
       </div>
     </dialog>
   );
