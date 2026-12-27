@@ -40,7 +40,7 @@ export async function POST(request: Request) {
     if (!pages.length) throw new ApiError("Remember a page first, then ask for a recap.", 400);
 
     const text = [
-      `Write the recap in ${textField(body.language, 40) || "English"}.`,
+      `Write the recap in ${textField(body.language, 40) || "English"}. Write it in that language yourself, without using any tools, and reply with only the recap.`,
       ...pages.map((p, i) => `Page ${i + 1}:\n${p}`),
       notes.length ? `My notes:\n${notes.map((n) => `- ${n}`).join("\n")}` : "",
     ].filter(Boolean).join("\n\n");
