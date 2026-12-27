@@ -56,3 +56,11 @@ export function toPassages(pageText: string): Passage[] {
   }
   return passages;
 }
+
+/** Drops a page number printed alone at the top or bottom, so it is not translated or read aloud. */
+export function withoutPageNumber(text: string): string {
+  return text.trim()
+    .replace(/^[#*\s–—-]*\p{Nd}{1,4}[*\s–—-]*\n/u, "")
+    .replace(/\n[#*\s–—-]*\p{Nd}{1,4}[*\s–—-]*$/u, "")
+    .trim();
+}

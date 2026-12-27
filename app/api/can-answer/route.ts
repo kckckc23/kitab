@@ -4,6 +4,8 @@ export const runtime = "nodejs";
 
 const PRISM_URL = "https://api.sarvam.ai/v2/systemone";
 const MODEL = "sarvam-prism";
+// Fair questions about a page score 0.4 to 0.95. Questions it cannot answer score under 0.05.
+const YES_FROM = 0.25;
 
 type CanAnswerRequest = { pageText?: unknown; question?: unknown };
 type PrismAnswer = { type?: string; noul?: number };
@@ -60,7 +62,7 @@ export async function POST(request: Request): Promise<NextResponse<CanAnswerResp
           answerable: {
             type: "noul",
             instructions:
-              "Can this question be answered using only the information on the page? Answer yes only if the page contains enough information to answer the question.",
+              "Is this question about the page, so that a reader could answer it from what the page says or suggests? Questions about the meaning of its words, lines and ideas count as yes. Answer no if it needs facts that the page does not give.",
           },
         },
       }),
@@ -77,7 +79,7 @@ export async function POST(request: Request): Promise<NextResponse<CanAnswerResp
       return NextResponse.json({ error: "Sarvam returned an unexpected answer." }, { status: 502 });
     }
 
-    const canAnswer = yesProb >= 0.5;
+    const canAnswer = yesProb >= YES_FROM;
     const confidence = canAnswer ? yesProb : 1 - yesProb;
     return NextResponse.json({ canAnswer, confidence });
   } catch (error) {

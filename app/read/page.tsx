@@ -16,7 +16,7 @@ import { loadBooks, loadLastBook, logReadingDay, saveBooks, saveLastBook, type B
 import { SAMPLE_KEY, SAMPLE_PAGE, takeIncomingPage } from "@/lib/incoming-page";
 import { DEFAULT_LANGUAGE, canSpeak, chatLanguage, findLanguage, htmlLang, languageColor, loadLanguage, saveLanguage } from "@/lib/languages";
 import { loadNotes, saveNotes, type Note } from "@/lib/notes";
-import { toPassages, type Passage } from "@/lib/passages";
+import { toPassages, withoutPageNumber, type Passage } from "@/lib/passages";
 import { preparePhoto } from "@/lib/photo";
 import { audioForm, canRecord, startRecording, type Recording } from "@/lib/recording";
 import { loadShelf, rememberPage, updatePage, type Translations } from "@/lib/shelf";
@@ -150,9 +150,10 @@ export default function ReadPage() {
       form.append("file", await preparePhoto(file));
       const { text } = await post<{ text?: string }>("/api/parse", form, "This page could not be read. Try again.");
       if (run !== pageRun.current) return;
-      if (!text?.trim()) throw new Error("No text was found in this photo. Try again in better light, with the page filling the frame.");
+      const page = withoutPageNumber(text ?? "");
+      if (!page) throw new Error("No text was found in this photo. Try again in better light, with the page filling the frame.");
       logReadingDay();
-      show(text.trim(), `${file.name}:${text.trim().slice(0, 48)}`, code);
+      show(page, `${file.name}:${page.slice(0, 48)}`, code);
     } catch (e) {
       if (run !== pageRun.current) return;
       setReadError(tError(messageOf(e, "This page could not be read. Try again.")));
@@ -366,8 +367,8 @@ export default function ReadPage() {
       question: line === null ? q : `${q}\n\nThe question is about this line: "${passages[line].text}"`,
     };
     try {
-      const gate = await post<{ canAnswer?: boolean; confidence?: number }>("/api/can-answer", body, "The question could not be checked. Try again.");
-      if (!gate.canAnswer || (gate.confidence ?? 0) < 0.6) {
+      const gate = await post<{ canAnswer?: boolean }>("/api/can-answer", body, "The question could not be checked. Try again.");
+      if (!gate.canAnswer) {
         settle({ text: t("This page doesn’t say. Kitab only answers from the page in front of you.") });
         return;
       }
