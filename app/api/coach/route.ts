@@ -9,7 +9,7 @@ const BASE = "https://chat.sarvamclaw.sarvam.ai";
 const FALLBACK = "The recap could not be written. Try again.";
 const agentId = () => process.env.SARVAM_COACH_AGENT_ID?.trim();
 
-type Reply = { output?: { parts?: { type?: string; text?: string }[] }[] };
+type Reply = { output?: { role?: string; parts?: { type?: string; text?: string }[] }[] };
 
 async function agentApi<T>(path: string, body?: object): Promise<T> {
   const res = await fetch(`${BASE}${path}`, {
@@ -60,7 +60,9 @@ export async function POST(request: Request) {
       await new Promise((r) => setTimeout(r, 1500));
     }
     const reply = await agentApi<Reply>(turn);
-    const recap = (reply.output ?? []).flatMap((o) => o.parts ?? []).filter((p) => p.type === "text").map((p) => p.text ?? "").join("").trim();
+    // The reply also holds our own message and the coach's drafts. The recap is its last text.
+    const texts = (reply.output ?? []).filter((o) => o.role === "assistant").flatMap((o) => o.parts ?? []).filter((p) => p.type === "text" && p.text?.trim());
+    const recap = texts.at(-1)?.text?.trim();
     if (!recap) throw new ApiError(FALLBACK, 502);
     return NextResponse.json({ recap });
   });
