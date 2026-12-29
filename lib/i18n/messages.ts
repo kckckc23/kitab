@@ -33,6 +33,7 @@ export const MESSAGES = [
   "Which page are you on?",
   "Take or upload a photo, then choose the language to read it in.",
   "Try a sample page",
+  "Demo",
   "Your notes",
   "Your photo of the page",
   "Read it in which language?",
