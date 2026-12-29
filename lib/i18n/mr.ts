@@ -30,6 +30,7 @@ const dictionary: Dictionary = {
   "Which page are you on?": "तुम्ही कोणत्या पानावर आहात?",
   "Take or upload a photo, then choose the language to read it in.": "फोटो काढा किंवा अपलोड करा, मग वाचायची भाषा निवडा.",
   "Try a sample page": "नमुना पान वापरून पाहा",
+  "Demo": "डेमो",
   "Your notes": "तुमच्या नोंदी",
   "Your photo of the page": "तुमच्या पानाचा फोटो",
   "Read it in which language?": "कोणत्या भाषेत वाचायचे?",
