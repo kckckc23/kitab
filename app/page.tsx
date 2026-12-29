@@ -79,6 +79,7 @@ export default function HomePage() {
               <PhotoButton source="camera" onPick={open}>{t("Photograph a page")}</PhotoButton>
               <PhotoButton source="library" className="button button-quiet" onPick={open}>{t("Upload a photo")}</PhotoButton>
               <button type="button" className="button button-quiet" onClick={() => open({ key: SAMPLE_KEY, text: SAMPLE_PAGE })}>{t("Try a sample page")}</button>
+              <a className="button button-quiet" href="https://youtu.be/i1K5wwkPooI" target="_blank" rel="noopener noreferrer">{t("Demo")}</a>
               <a className="button button-quiet" href={GITHUB_URL} target="_blank" rel="noopener noreferrer">GitHub</a>
                           </div>
           </div>
